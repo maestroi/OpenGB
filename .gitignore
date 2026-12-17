@@ -16,3 +16,4 @@ __pycache__/
 *.dmp
 core
 .DS_Store
+/target
