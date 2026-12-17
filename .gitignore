@@ -1,4 +1,5 @@
 # openloop: build output, caches and debug dumps never belong in git
+target/
 node_modules/
 __pycache__/
 *.pyc
