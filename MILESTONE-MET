@@ -1,0 +1,4 @@
+$ for f in checks/m?.sh; do test -x "$f" || exit 1; done && test "$(ls checks/m?.sh | wc -l)" = 9 && echo checks-ready
+checks-ready
+$ ./verify.sh
+verify.sh: no Cargo.toml yet — nothing to check.
