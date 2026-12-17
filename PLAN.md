@@ -43,7 +43,7 @@
   acceptance check and exits 0 exactly when that milestone is met; nothing tests PLAN.md or the
   loop's own files (check: for f in checks/m?.sh; do test -x "$f" || exit 1; done && test
   "$(ls checks/m?.sh | wc -l)" = 9 && echo checks-ready)
-- [ ] M1 Workspace builds clean: cargo workspace with `gb-core` (pure, no I/O, no unsafe) and
+- [x] M1 Workspace builds clean: cargo workspace with `gb-core` (pure, no I/O, no unsafe) and
   `gb-cli` exists and builds; the verify.sh gate passes (check: ./checks/m1.sh)
 - [ ] [devops] CI and release pipeline near the start: `.github/workflows/ci.yml` on push + PR
   (build, tests, clippy, fmt) and `release.yml` that on a `v*` tag builds the linux x86_64 binary
