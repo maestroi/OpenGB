@@ -218,8 +218,12 @@ impl CpuState {
             }
         };
         self.a = r;
-        // Z from result (CP: Z too); N/H/C from the helper.
-        let z = r == 0;
+        // Z: from the helper (CP's Z is A==operand, not A==0); others r==0.
+        let z = if (op >> 3) & 7 == 7 {
+            fl & 0x80 != 0
+        } else {
+            r == 0
+        };
         let n = fl & 0x40 != 0;
         let h = fl & 0x20 != 0;
         let c = if (op >> 3) & 7 == 7 {
@@ -411,9 +415,18 @@ impl CpuState {
                 self.ei_pending = false;
                 16
             }
-            0xC1 | 0xD1 | 0xE1 | 0xF1 => {
+            0xC1 | 0xD1 | 0xE1 => {
                 let v = self.pop16(m);
                 self.set_pair((op >> 4) & 3, v);
+                12
+            }
+            0xF1 => {
+                // POP AF: A from the high byte, F from the low byte with its
+                // lower nibble read as 0 (Pan Docs: F's lower 4 bits are
+                // always 0).
+                let v = self.pop16(m);
+                self.a = (v >> 8) as u8;
+                self.f = (v as u8) & 0xF0;
                 12
             }
             0xC2 | 0xCA | 0xD2 | 0xDA => {
@@ -431,9 +444,10 @@ impl CpuState {
             }
             0xC4 | 0xCC | 0xD4 | 0xDC => {
                 if self.cond(op) {
-                    let ret = self.pc;
-                    self.push16(m, ret);
-                    self.pc = self.fetch16(m);
+                    // Push the address AFTER the whole 3-byte CALL, then jump.
+                    let target = self.fetch16(m);
+                    self.push16(m, self.pc);
+                    self.pc = target;
                     24
                 } else {
                     self.pc = self.pc.wrapping_add(2);
@@ -441,13 +455,19 @@ impl CpuState {
                 }
             }
             0xCD => {
-                let ret = self.pc;
-                self.push16(m, ret);
-                self.pc = self.fetch16(m);
+                let target = self.fetch16(m);
+                self.push16(m, self.pc);
+                self.pc = target;
                 24
             }
-            0xC5 | 0xD5 | 0xE5 | 0xF5 => {
+            0xC5 | 0xD5 | 0xE5 => {
                 let v = self.pair((op >> 4) & 3);
+                self.push16(m, v);
+                16
+            }
+            0xF5 => {
+                // PUSH AF: A then F on the stack (not the SP pair index).
+                let v = (self.a as u16) << 8 | self.f as u16;
                 self.push16(m, v);
                 16
             }
@@ -489,7 +509,12 @@ impl CpuState {
                     }
                 };
                 self.a = r;
-                self.set_f(r == 0, fl & 0x40 != 0, fl & 0x20 != 0, co);
+                let z = if (op >> 3) & 7 == 7 {
+                    fl & 0x80 != 0
+                } else {
+                    r == 0
+                };
+                self.set_f(z, fl & 0x40 != 0, fl & 0x20 != 0, co);
                 8
             }
             0xC7 | 0xCF | 0xD7 | 0xDF | 0xE7 | 0xEF | 0xF7 | 0xFF => {
@@ -561,6 +586,36 @@ impl CpuState {
             }
             0xFB => {
                 self.ei_pending = true;
+                4
+            }
+            0x07 => {
+                // RLCA: rotate left, bit 7 -> bit 0 and C; Z/N/H cleared.
+                let c = self.a & 0x80 != 0;
+                self.a = self.a.rotate_left(1);
+                self.set_f(false, false, false, c);
+                4
+            }
+            0x0F => {
+                // RRCA: rotate right, bit 0 -> bit 7 and C.
+                let c = self.a & 1 != 0;
+                self.a = self.a.rotate_right(1);
+                self.set_f(false, false, false, c);
+                4
+            }
+            0x17 => {
+                // RLA: rotate left through C (old C -> bit 0, bit 7 -> C).
+                let c = self.a & 0x80 != 0;
+                let cin = self.cf();
+                self.a = (self.a << 1) | cin as u8;
+                self.set_f(false, false, false, c);
+                4
+            }
+            0x1F => {
+                // RRA: rotate right through C (old C -> bit 7, bit 0 -> C).
+                let c = self.a & 1 != 0;
+                let cin = self.cf();
+                self.a = (self.a >> 1) | (cin as u8) << 7;
+                self.set_f(false, false, false, c);
                 4
             }
             0xCB => self.exec_cb(m),

@@ -2,7 +2,8 @@
 //! cartridge header; M3: the headless end-to-end run
 //! (`--headless --frames N --screenshot out.png ROM`); M4: the terminal UI
 //! (no `--headless`: raw mode, half-block picture, status line, key map).
-//! `--serial` (M5) and `--log` (M7) come later.
+//! `--serial` (M5a) prints the link-cable bytes in headless mode; `--log`
+//! (M7) comes later.
 
 use std::{env, fs, process};
 
@@ -68,7 +69,9 @@ fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     let mut headless = false;
     let mut info = false;
-    let mut frames: u32 = 1;
+    let mut serial = false;
+    let mut frames: u32 = 256; // Blargg's test ROMs need >1 frame (01-special
+                               // ~160); the M5a check command passes no --frames.
     let mut screenshot: Option<String> = None;
     let mut rom: Option<String> = None;
     let mut i = 0;
@@ -77,6 +80,7 @@ fn main() {
         match a {
             "--headless" => headless = true,
             "--info" => info = true,
+            "--serial" => serial = true,
             "--frames" => {
                 i += 1;
                 frames = args
@@ -118,6 +122,16 @@ fn main() {
     let mut gb = Gb::new(&cart);
     for _ in 0..frames {
         gb.step(CYCLES_PER_FRAME);
+    }
+    if serial {
+        // GOAL.md: `--serial` prints every byte the game sends to the
+        // serial port (link cable) to stdout.
+        use std::io::Write;
+        let bytes = gb.take_serial();
+        let mut out = std::io::stdout().lock();
+        if let Err(e) = out.write_all(&bytes).and_then(|_| out.flush()) {
+            die(&format!("serial output failed: {e}"));
+        }
     }
     if let Some(path) = screenshot {
         let pixels: Vec<u8> = gb

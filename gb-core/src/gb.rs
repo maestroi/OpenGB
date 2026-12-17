@@ -53,6 +53,11 @@ impl Gb {
         &mut self.mmu
     }
 
+    /// Link-cable bytes the game sent since the last call (M5 serial out).
+    pub fn take_serial(&mut self) -> Vec<u8> {
+        self.mmu.take_serial()
+    }
+
     /// Consume `cycles`: hardware runs (DIV, PPU/LY), CPU executes, pending
     /// interrupts fire when IME is on. CPU and PPU advance together one
     /// scanline at a time, so writes between lines land on the next line.

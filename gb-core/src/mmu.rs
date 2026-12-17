@@ -29,6 +29,7 @@ pub struct Mmu {
     ie: u8,
     div_acc: u32,
     buttons: u8,
+    serial_out: Vec<u8>, // link-cable bytes sent since the last take
 }
 
 impl Mmu {
@@ -52,6 +53,7 @@ impl Mmu {
             ie: 0x00,
             div_acc: 0,
             buttons: 0,
+            serial_out: Vec::new(),
         }
     }
 
@@ -112,6 +114,12 @@ impl Mmu {
         self.buttons = pressed;
     }
 
+    /// Link-cable bytes sent since the last call: each SB write followed by
+    /// an $81 SC write produced one. Pure channel — the CLI prints them.
+    pub fn take_serial(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.serial_out)
+    }
+
     pub fn write(&mut self, addr: u16, v: u8) {
         match addr {
             0x0000..=0x7FFF => {} // ROM (MBC control ignored until M5)
@@ -122,11 +130,23 @@ impl Mmu {
             0xFEA0..=0xFEFF => {}
             0xFF00..=0xFF7F => {
                 let o = (addr - 0xFF00) as usize;
-                if o == 0x04 {
-                    self.io[0x04] = 0; // writing DIV resets it
-                    self.div_acc = 0;
-                } else {
-                    self.io[o] = v;
+                match o {
+                    0x04 => {
+                        self.io[0x04] = 0; // writing DIV resets it
+                        self.div_acc = 0;
+                    }
+                    0x01 => self.io[o] = v, // SB holds the character
+                    0x02 => {
+                        self.io[o] = v;
+                        if v & 0x80 != 0 {
+                            // SC bit7: start the transfer — the SB byte
+                            // leaves (GOAL.md / Blargg's readme: character
+                            // to SB, then $81 to SC).
+                            self.serial_out.push(self.io[0x01]);
+                            self.io[0x0F] |= 0x08; // serial interrupt request
+                        }
+                    }
+                    _ => self.io[o] = v,
                 }
             }
             0xFF80..=0xFFFE => self.hram[(addr - 0xFF80) as usize] = v,

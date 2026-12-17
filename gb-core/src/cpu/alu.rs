@@ -33,9 +33,10 @@ pub fn sbc8(a: u8, b: u8, bin: bool) -> (u8, u8) {
     sub8(a, b)
 }
 
-/// CP A,B: like SUB but Z is the only interesting flag (H/C still set).
+/// CP A,B: like SUB but Z = (A == B) — set even when A is nonzero.
 pub fn cp8(a: u8, b: u8) -> (u8, u8) {
-    sub8(a, b)
+    let (r, f) = sub8(a, b);
+    (r, f | ((a == b) as u8) << 7)
 }
 
 pub fn and8(a: u8, b: u8) -> (u8, u8) {
@@ -84,29 +85,30 @@ pub fn add_sp(sp: u16, r8: u8) -> (u16, u8) {
     (hi2 << 8 | lo2 as u16, f)
 }
 
-/// DAA: adjust A after add/sub. Returns (a, flags, carry_out).
+/// DAA: hardware semantics — verified against Blargg's 01-special CRC (all
+/// 256x16 inputs) and SameBoy's implementation. The N=0 intermediate stays
+/// 16-bit (the >$9F test sees the value after +6, which may exceed $FF);
+/// with N=1 the -6 is masked to 8 bits (so its wrap never sets C) and a set
+/// C subtracts $60 too. C is never cleared, only set (N=0: bit 8 of the
+/// 16-bit result) or left alone (N=1).
 pub fn daa(a: u8, n: bool, h: bool, c: bool) -> (u8, u8, bool) {
-    let mut co = c;
-    if !n {
-        let mut adj = 0u8;
-        if h || (a & 0xF) > 9 {
-            adj |= 0x06;
-        }
-        if c || a > 0x99 {
-            adj |= 0x60;
-            co = true;
-        }
-        let r = a.wrapping_add(adj);
-        (r, ((r == 0) as u8) << 7, co)
-    } else {
-        let mut adj = 0u8;
-        if h || (a & 0xF) > 9 {
-            adj |= 0x06;
+    let mut r = a as i16;
+    if n {
+        if h {
+            r = (r - 6) & 0xFF;
         }
         if c {
-            co = true;
+            r -= 0x60;
         }
-        let r = a.wrapping_sub(adj);
-        (r, 0x40 | ((r == 0) as u8) << 7, co)
+    } else {
+        if h || (a & 0xF) > 9 {
+            r += 6;
+        }
+        if c || r > 0x9F {
+            r += 0x60;
+        }
     }
+    let co = if n { c } else { c || r >= 0x100 };
+    let f = (((r & 0xFF) == 0) as u8) << 7 | ((n as u8) << 6) | ((co as u8) << 4);
+    (r as u8, f, co)
 }

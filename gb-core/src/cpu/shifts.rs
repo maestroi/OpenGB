@@ -7,7 +7,7 @@ pub fn rlc(v: u8) -> (u8, bool) {
 
 pub fn rrc(v: u8) -> (u8, bool) {
     let c = v & 1 != 0;
-    (v >> 1 | (c as u8), c)
+    (v >> 1 | (c as u8) << 7, c)
 }
 
 pub fn rl(v: u8, cin: bool) -> (u8, bool) {

@@ -58,3 +58,10 @@ exists (see PLAN.md). The two below run today and can fail:
   against the Pan Docs "Joypad Input" bit table (bit5 $10 → buttons SsBA,
   bit4 $20 → d-pad, pressed = 0, $30 → $F, groups don't leak). Seen red with
   A/B swapped in read_joypad ("left: 6, right: 5").
+- **serial-special** (M5a): `./checks/fetch-test-roms.sh && cargo run -q -p
+  gb-cli -- --headless --serial test-roms/cpu_instrs/individual/01-special.gb |
+  grep -q Passed` — Blargg's own "Passed" string over the emulated link cable
+  (the same assertion lives in `cargo test -p gb-cli --test serial`, which
+  skips when the ROM is absent). Seen red pre-M5a ("unknown flag --serial",
+  exit 1), then with the flag wired but the CPU broken (empty output, then the
+  ROM's own "Failed #6" from the DAA test — both genuine failures).

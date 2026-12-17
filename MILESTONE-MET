@@ -1,3 +1,4 @@
-M4: the terminal shows the game — 160×144 half-block picture + status line, keys, Esc/q, too-small message.
-Command: ./checks/m4.sh
-Output: "play: 2 steps passed / play: 9 steps passed / lookgate: ok (23040 of 23040 agree, 100.0%) / m4: ok" (rc0)
+M5a: Blargg's 01-special prints "Passed" over the emulated serial link cable.
+Command: ./checks/fetch-test-roms.sh && cargo run -q -p gb-cli -- --headless --serial test-roms/cpu_instrs/individual/01-special.gb | grep -q Passed
+Output: "test-roms: fetched and sha1-verified into test-roms/" then grep -q Passed exit 0; the serial stream is "01-special\n\n\nPassed\n" (the ROM's own string).
+Also green: ./verify.sh → "verify.sh: all checks passed."; cargo test --workspace (22 suites, 0 failed); cargo test -p gb-cli --test serial → 1 passed.
