@@ -51,7 +51,7 @@
   from the post-boot state (PC=$0100), saving the 160×144 framebuffer as a PNG (the picture
   may still be blank) (check: cargo run -q -p gb-cli -- --headless --frames 3 --screenshot
   /tmp/opencode/m3a.png roms/dmg-acid2.gb && test -s /tmp/opencode/m3a.png)
-- [ ] [devops] CI and release pipeline near the start: `.github/workflows/ci.yml` on push + PR
+- [x] [devops] CI and release pipeline near the start: `.github/workflows/ci.yml` on push + PR
   (build, tests, clippy, fmt) and `release.yml` that on a `v*` tag builds the linux x86_64 binary
   and publishes a GitHub Release with the CHANGELOG section as notes (the tag push itself is a
   person's action, never a check); a fresh clone builds; the version is single-sourced in the root
