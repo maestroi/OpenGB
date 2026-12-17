@@ -6,3 +6,28 @@
 - `/home/openloop/.local/bin/openloop firstdiff A B [context-lines]`: the first line where two logs or traces differ, with context.
 - `/home/openloop/.local/bin/openloop gate`: runs every acceptance check (CHECKS.md and each finished item's check) and lists each that fails; slow, so run it once in the background.
 <!-- /openloop:loop-tools -->
+
+## Repo toolchain (investigated 2026-12-17)
+
+- Language/stack (GOAL.md): Rust, cargo workspace `gb-core` (no I/O) + `gb-cli`.
+  No unsafe, no emulation crates; a PNG crate is fine for screenshots.
+- Toolchain: rustc/cargo 1.100.1 (`~/.cargo/bin` on PATH). `cargo clippy` and
+  `cargo fmt` are installed. No `rust-toolchain.toml` pin — rustup default is used.
+- Build: `cargo build --workspace` (workspace does not exist yet — no Cargo.toml).
+- Tests: `cargo test --workspace` (repo's own unit tests). Goal acceptance checks
+  (Blargg ROMs, dmg-acid2 screenshot compare) are plan-item checks, never in verify.sh.
+- Lint/format (cheap, in CI per GOAL.md): `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --all --check`.
+- Run: `cargo run -p gb-cli -- [flags] ROM` once the workspace exists; CLI flags per GOAL.md
+  (`--info`, `--headless --frames N --screenshot`, `--serial`, `--log`).
+- Gate: `./verify.sh` — build + tests + clippy + fmt check, non-zero exit on any failure.
+  With no Cargo.toml it prints "nothing to check" and exits 0 (empty-repo bootstrap).
+- Gotchas:
+  - Repo is currently empty (only GOAL.md / REFERENCES.md / TOOLS.md); the first
+    increment creates the workspace and verify.sh starts checking for real.
+  - `.gitignore` had no `target/`; added, so `cargo build` output never gets committed.
+  - Network is up (crates.io reachable), so deps fetch fine. Test ROMs (Blargg,
+    dmg-acid2, libbet) download at test time from the REFERENCES.md URLs into a
+    git-ignored folder — never commit them (GOAL.md constraint).
+  - No boot ROM: start from the post-boot DMG register state (GOAL.md "Facts").
+  - Terminal UI needs 160×73 minimum; headless flags exist for checks.
