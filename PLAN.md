@@ -66,7 +66,7 @@
   presses the keys, quits with Esc and q, tries a too-small terminal — and judges the experience a
   person expects from a terminal Game Boy, not only the milestone, then reports what is off (the
   play is the check)
-- [ ] M5a First individual CPU test passes (simplest ground truth first): `01-special` prints
+- [x] M5a First individual CPU test passes (simplest ground truth first): `01-special` prints
   `Passed` over serial (if another individual needs fewer instructions, that one — the check is
   "the first individual test passes") (check: ./checks/fetch-test-roms.sh && cargo run -q -p
   gb-cli -- --headless --serial test-roms/cpu_instrs/individual/01-special.gb | grep -q Passed)
