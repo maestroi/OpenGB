@@ -45,7 +45,7 @@
   "$(ls checks/m?.sh | wc -l)" = 9 && echo checks-ready)
 - [x] M1 Workspace builds clean: cargo workspace with `gb-core` (pure, no I/O, no unsafe) and
   `gb-cli` exists and builds; the verify.sh gate passes (check: ./checks/m1.sh)
-- [ ] M3a Wire the whole stack end to end (the CLI is a stub today — it only prints
+- [x] M3a Wire the whole stack end to end (the CLI is a stub today — it only prints
   "workspace skeleton"): `gb-cli/src/main.rs` parses `--headless`/`--frames`/`--screenshot`
   and drives `gb-core`'s `gb.rs` (`new`/`step`/`frame_buffer`) over `cpu.rs`/`mmu.rs`/`ppu.rs`
   from the post-boot state (PC=$0100), saving the 160×144 framebuffer as a PNG (the picture
