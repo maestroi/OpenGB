@@ -67,7 +67,7 @@
 - [x] M3b The PPU draws acid2's picture: real tiles and shades appear, not a blank frame (check:
   cargo run -q -p gb-cli -- --headless --frames 60 --screenshot /tmp/opencode/m3b.png
   roms/dmg-acid2.gb && ! python3 checks/png.py /tmp/opencode/m3b.png | grep -q "^blank")
-- [ ] M3 Headless screenshot matches reference: dmg-acid2's final picture (N per its README) is
+- [x] M3 Headless screenshot matches reference: dmg-acid2's final picture (N per its README) is
   pixel-identical to `reference-dmg.png`, only shades #FFFFFF/#AAAAAA/#555555/#000000 (check:
   ./checks/m3.sh)
 - [ ] M4 Terminal shows the game: the 160×144 framebuffer drawn with half-block characters (2 GB
