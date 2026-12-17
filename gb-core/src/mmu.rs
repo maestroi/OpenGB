@@ -11,9 +11,10 @@ const OPEN_BUS: u8 = 0xFF;
 pub struct Mmu {
     rom: Vec<u8>,
     vram: [u8; 0x2000],
-    wram: [u8; 0x1000],
+    wram: [u8; 0x2000], // 8KB DMG WRAM; $C000–$FDFF mirrors $C000–$DFFF
     hram: [u8; 0x7F],
     io: [u8; 0x80],
+    oam: [u8; 0xA0],
     ie: u8,
     div_acc: u32,
 }
@@ -32,9 +33,10 @@ impl Mmu {
         Mmu {
             rom: cart.bytes().to_vec(),
             vram: [0; 0x2000],
-            wram: [0; 0x1000],
+            wram: [0; 0x2000],
             hram: [0; 0x7F],
             io,
+            oam: [0; 0xA0],
             ie: 0x00,
             div_acc: 0,
         }
@@ -53,7 +55,8 @@ impl Mmu {
             0x8000..=0x9FFF => self.vram[(addr - 0x8000) as usize],
             0xA000..=0xBFFF => OPEN_BUS, // no cart RAM on the M3a carts
             0xC000..=0xFDFF => self.wram[(addr & 0x1FFF) as usize],
-            0xFE00..=0xFEFF => OPEN_BUS,
+            0xFE00..=0xFE9F => self.oam[(addr - 0xFE00) as usize],
+            0xFEA0..=0xFEFF => OPEN_BUS,
             0xFF00..=0xFF7F => {
                 if addr == 0xFF00 {
                     (self.io[0] & 0x30) | 0x0F // buttons active-low, none pressed
@@ -72,7 +75,8 @@ impl Mmu {
             0x8000..=0x9FFF => self.vram[(addr - 0x8000) as usize] = v,
             0xA000..=0xBFFF => {} // no cart RAM
             0xC000..=0xFDFF => self.wram[(addr & 0x1FFF) as usize] = v,
-            0xFE00..=0xFEFF => {}
+            0xFE00..=0xFE9F => self.oam[(addr - 0xFE00) as usize] = v,
+            0xFEA0..=0xFEFF => {}
             0xFF00..=0xFF7F => {
                 let o = (addr - 0xFF00) as usize;
                 if o == 0x04 {

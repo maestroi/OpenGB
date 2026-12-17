@@ -43,28 +43,50 @@ impl Gb {
         &self.cpu
     }
 
+    /// Memory access for tests (registers, VRAM, OAM).
+    pub fn mmu(&self) -> &Mmu {
+        &self.mmu
+    }
+
+    /// Mutable memory access for tests.
+    pub fn mmu_mut(&mut self) -> &mut Mmu {
+        &mut self.mmu
+    }
+
     /// Consume `cycles`: hardware runs (DIV, PPU/LY), CPU executes, pending
-    /// interrupts fire when IME is on.
+    /// interrupts fire when IME is on. CPU and PPU advance together one
+    /// scanline at a time, so writes between lines land on the next line.
     pub fn step(&mut self, cycles: u32) {
-        self.mmu.tick(cycles);
-        self.ppu.step(&mut self.mmu, cycles);
         let mut left = cycles;
+        while left > 0 {
+            let chunk = (crate::ppu::CYCLES_PER_LINE - self.ppu.line_cycles()).min(left);
+            self.ppu.step(&mut self.mmu, chunk);
+            self.mmu.tick(chunk);
+            self.run_cpu(chunk);
+            left -= chunk;
+        }
+    }
+
+    /// CPU for `cycles`: EI delay, interrupt service (which also wakes a
+    /// halted CPU), then execution.
+    fn run_cpu(&mut self, mut left: u32) {
         while left > 0 {
             if self.cpu.ei_pending {
                 self.cpu.ime = true;
                 self.cpu.ei_pending = false;
             }
-            if self.cpu.halted {
-                left = left.saturating_sub(4);
-                continue;
-            }
             if self.cpu.ime {
                 let pending = self.mmu.io_get(0x0F) & self.mmu.ie_value() & 0x1F;
                 if pending != 0 {
+                    self.cpu.halted = false; // an interrupt wakes HALT
                     self.service_interrupt(pending);
                     left = left.saturating_sub(20);
                     continue;
                 }
+            }
+            if self.cpu.halted {
+                left = left.saturating_sub(4);
+                continue;
             }
             let t = self.cpu.exec_one(&mut self.mmu);
             left = left.saturating_sub(t.max(1));
@@ -72,7 +94,8 @@ impl Gb {
     }
 
     /// Highest-priority pending interrupt wins: vblank, lcd, timer, serial,
-    /// joypad → vectors $40/$48/$50/$58/$60; IF bit cleared, IME off.
+    /// joypad → vectors $40/$48/$50/$58/$60. Hardware pushes PC then F before
+    /// jumping; IF bit cleared, IME off.
     fn service_interrupt(&mut self, pending: u8) {
         let bit = (0..5u8)
             .find(|&i| pending & (1 << i) != 0)
@@ -80,6 +103,8 @@ impl Gb {
         self.mmu.ack_interrupt(1 << bit);
         self.cpu.halted = false;
         self.cpu.ime = false;
+        self.cpu.push16(&mut self.mmu, self.cpu.pc);
+        self.cpu.push8(&mut self.mmu, self.cpu.f);
         self.cpu.pc = 0x40 + bit as u16 * 8;
     }
 

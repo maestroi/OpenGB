@@ -36,3 +36,9 @@ exists (see PLAN.md). The two below run today and can fail:
   ("unknown flag --info", 3 failures) and on a deliberately wrong type name
   "ROM-ONLY" (2 failures))
 
+- **ppu-reference** (M3b): `cargo test -p gb-cli --test ppu_reference` — runs the real
+  binary 600 frames on roms/dmg-acid2.gb and compares the screenshot to
+  test-roms/reference-dmg.png with the independent `checks/png.py cmp` (never this
+  program's own output); skips when the reference is absent so a fresh clone stays
+  green. Seen red on the pre-M3b PPU (blank screenshot) and on a deliberately
+  corrupted reference (1-pixel corruption → "DIFF 1 pixel", test fails).

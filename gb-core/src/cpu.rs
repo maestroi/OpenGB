@@ -147,17 +147,26 @@ impl CpuState {
         }
     }
 
-    fn push16(&mut self, m: &mut Mmu, v: u16) {
+    pub fn push16(&mut self, m: &mut Mmu, v: u16) {
         self.sp = self.sp.wrapping_sub(1);
         m.write(self.sp, (v >> 8) as u8);
         self.sp = self.sp.wrapping_sub(1);
         m.write(self.sp, v as u8);
     }
-    fn pop16(&mut self, m: &mut Mmu) -> u16 {
+    pub fn pop16(&mut self, m: &mut Mmu) -> u16 {
         let lo = m.read(self.sp);
         let hi = m.read(self.sp.wrapping_add(1));
         self.sp = self.sp.wrapping_add(2);
         lo as u16 | (hi as u16) << 8
+    }
+    pub fn push8(&mut self, m: &mut Mmu, v: u8) {
+        self.sp = self.sp.wrapping_sub(1);
+        m.write(self.sp, v);
+    }
+    pub fn pop8(&mut self, m: &mut Mmu) -> u8 {
+        let v = m.read(self.sp);
+        self.sp = self.sp.wrapping_add(1);
+        v
     }
 
     fn jr(&mut self, m: &mut Mmu, taken: bool) -> u32 {
@@ -365,8 +374,9 @@ impl CpuState {
                 4
             }
             0x40..=0x75 | 0x77..=0x7F => {
-                let dst = op & 7;
-                let src = self.get_r(m, (op >> 3) & 7);
+                // 01 rrr sss: rrr (bits 3–5) = destination, sss (bits 0–2) = source.
+                let dst = (op >> 3) & 7;
+                let src = self.get_r(m, op & 7);
                 self.set_r(m, dst, src);
                 4
             }
@@ -384,9 +394,21 @@ impl CpuState {
                     8
                 }
             }
-            0xC9 | 0xD9 => {
+            0xC9 => {
                 let v = self.pop16(m);
                 self.pc = v;
+                16
+            }
+            0xD9 => {
+                // RETI: pops the flags the interrupt service pushed (they sit
+                // below the pushed PC) and re-enables interrupts (Pan Docs:
+                // "same as ei immediately followed by ret").
+                let f = self.pop8(m);
+                let v = self.pop16(m);
+                self.pc = v;
+                self.f = f;
+                self.ime = true;
+                self.ei_pending = false;
                 16
             }
             0xC1 | 0xD1 | 0xE1 | 0xF1 => {

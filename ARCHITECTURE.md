@@ -1,7 +1,7 @@
-# ARCHITECTURE.md — gb-cli (no code yet; planned layout for the first increment)
+# ARCHITECTURE.md — gb-cli (layout; M3b state noted inline)
 
 Modules and one job each (cargo workspace):
-- `gb-core` (pure, no I/O, no unsafe) — `cartridge.rs`: .gb load → title, type name, ROM/RAM sizes, header checksum, MBC1 banking; `cpu.rs`: LR35902 registers + instruction execution; `mmu.rs`: address map + DMG IO registers (joypad $FF00, SB/SC serial, TIMA/TMA/TAC, IF/IE) + post-boot register state; `ppu.rs`: line renderer (LY/STAT/LYC, window, objects) → 4-shade framebuffer; `gb.rs`: the console — wires the modules, steps one frame.
+- `gb-core` (pure, no I/O, no unsafe) — `cartridge.rs`: .gb load → title, type name, ROM/RAM sizes, header checksum, MBC1 banking; `cpu.rs`: LR35902 registers + instruction execution; `mmu.rs`: address map + DMG IO registers (joypad $FF00, SB/SC serial, TIMA/TMA/TAC, IF/IE, OAM $FE00) + post-boot register state; `ppu.rs`: **line renderer** — at each 456-cycle line boundary it renders the scanline that just ended (BG with SCY/SCX, window with WY/WX + own line counter, objects with 8×16/flips/priority), then advances LY and raises VBlank/STAT interrupts. Rendering at line *end* is required: dmg-acid2 rewrites LCDC/WX/SCX per line through LYC interrupts, so a line must be drawn with the state its own CPU phase left behind; `gb.rs`: the console — interleaves PPU and CPU one scanline at a time (`ppu.line_cycles()`), steps DIV, services interrupts (pushes PC+F; RETI pops both and re-enables IME). Accessors for tests/CLI: `cpu()`, `mmu()`, `mmu_mut()`, `frame_buffer()`.
 - `gb-cli` — `main.rs`: flags (--info/--headless/--serial/--log/--frames/--screenshot), run loop, PNG write; `term.rs`: 160×73 size check, raw mode, half-block + status line drawing, key map (arrows/X/Z/Enter/Backspace).
 
 Interfaces (the only cross-crate surface):

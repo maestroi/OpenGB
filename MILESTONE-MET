@@ -1,3 +1,3 @@
-./checks/m2.sh
-m2: ok
-rc=0
+M3b: PPU draws dmg-acid2's real picture (tiles + 4 shades), pixel-identical to the reference.
+Command: cargo run -q -p gb-cli -- --headless --frames 60 --screenshot /tmp/opencode/m3b.png roms/dmg-acid2.gb && ! python3 checks/png.py /tmp/opencode/m3b.png | grep -q "^blank"
+Output: "notblank 160x144 4 colors" (rc0); 600-frame run vs test-roms/reference-dmg.png → "identical".
