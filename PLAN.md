@@ -37,7 +37,7 @@
 
 ## Items
 
-- [ ] [checks] Build one check script per ACCEPTANCE.md milestone — `checks/m1.sh … checks/m9.sh`
+- [x] [checks] Build one check script per ACCEPTANCE.md milestone — `checks/m1.sh … checks/m9.sh`
   plus a sha1-verified downloader `checks/fetch-test-roms.sh` (into git-ignored `test-roms/`, added
   to .gitignore) and a small PNG helper `checks/png.py`; each `mN.sh` runs its milestone's
   acceptance check and exits 0 exactly when that milestone is met; nothing tests PLAN.md or the
