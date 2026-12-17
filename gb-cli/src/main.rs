@@ -1,10 +1,11 @@
 //! gb-cli — terminal Game Boy (DMG) frontend. M3a: the headless end-to-end
-//! run (`--headless --frames N --screenshot out.png ROM`); `--info` (M2),
-//! `--serial` (M5), `--log` (M7) and the terminal UI (M4) come later.
+//! run (`--headless --frames N --screenshot out.png ROM`); M2: `--info ROM`
+//! prints the cartridge header. `--serial` (M5), `--log` (M7) and the
+//! terminal UI (M4) come later.
 
 use std::{env, fs, process};
 
-use gb_core::cartridge::Cartridge;
+use gb_core::cartridge::{CartKind, Cartridge};
 use gb_core::gb::{Gb, CYCLES_PER_FRAME};
 
 /// GOAL.md grey shades for colors 0–3 (lightest to darkest).
@@ -15,9 +16,30 @@ fn die(msg: &str) -> ! {
     process::exit(1);
 }
 
+/// M2 `--info` (GOAL.md): title ($0134–$0143, colour flag excluded), type by
+/// name, ROM/RAM sizes, header-checksum validity — one line per field.
+fn print_info(cart: &Cartridge) {
+    let kind = match cart.kind() {
+        CartKind::RomOnly => "ROM ONLY",
+        CartKind::Mbc1 => "MBC1",
+        CartKind::Mbc3 => "MBC3",
+        CartKind::Mbc5 => "MBC5",
+    };
+    let (rom_bytes, ram_bytes) = cart.sizes();
+    println!("title: {}", cart.title());
+    println!("type: {kind}");
+    println!("rom: {} KiB", rom_bytes / 1024);
+    println!("ram: {} KiB", ram_bytes / 1024);
+    println!(
+        "checksum: {}",
+        if cart.checksum_ok() { "ok" } else { "BAD" }
+    );
+}
+
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     let mut headless = false;
+    let mut info = false;
     let mut frames: u32 = 1;
     let mut screenshot: Option<String> = None;
     let mut rom: Option<String> = None;
@@ -26,6 +48,7 @@ fn main() {
         let a = args[i].as_str();
         match a {
             "--headless" => headless = true,
+            "--info" => info = true,
             "--frames" => {
                 i += 1;
                 frames = args
@@ -52,13 +75,17 @@ fn main() {
         i += 1;
     }
     let rom_path = rom.unwrap_or_else(|| die("no ROM given"));
-    if !headless {
-        die("terminal mode arrives at M4; for now pass --headless");
-    }
     let bytes =
         fs::read(&rom_path).unwrap_or_else(|e| die(&format!("cannot read {rom_path}: {e}")));
     let cart = Cartridge::load(&bytes)
         .unwrap_or_else(|e| die(&format!("not a supported cartridge ({rom_path}): {e:?}")));
+    if info {
+        print_info(&cart);
+        return;
+    }
+    if !headless {
+        die("terminal mode arrives at M4; for now pass --headless");
+    }
     let mut gb = Gb::new(&cart);
     for _ in 0..frames {
         gb.step(CYCLES_PER_FRAME);

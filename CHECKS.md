@@ -28,4 +28,11 @@ exists (see PLAN.md). The two below run today and can fail:
   ROM; the PNG is read back by independent Pillow at exact 160×144 — seen red
   on a truncated ROM, CLI exits 1 "TooSmall", and on a 16×16 PNG, the assert
   fails; the picture is blank until M3b, which is allowed at M3a)
+- **cli-info** (M2): `cargo test -p gb-cli --test info` (real binary `--info` on
+  the committed ROMs against header values dumped independently — DMG-ACID2 /
+  ROM ONLY / 32 KiB, LIBBET ($0143 colour flag) / ROM ONLY, CPU_INSTRS / MBC1 /
+  64 KiB when fetched — plus missing / too-small / unsupported-type inputs that
+  must print one line and exit 1, never panic; seen red on the pre-M2 binary
+  ("unknown flag --info", 3 failures) and on a deliberately wrong type name
+  "ROM-ONLY" (2 failures))
 
