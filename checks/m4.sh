@@ -11,6 +11,7 @@ mkdir -p "$EVID"
 
 ./checks/fetch-test-roms.sh >/dev/null
 cp test-roms/reference-dmg.png "$EVID/m4.ref.png"
+cargo build -q -p gb-cli || { echo "m4: gb-cli does not build"; exit 1; }
 
 # Too-small terminal (100x40 < 160x73): one line naming the size, then exit.
 printf 'wait 160\nended\n' |

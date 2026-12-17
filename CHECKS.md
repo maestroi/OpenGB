@@ -11,3 +11,7 @@ exists (see PLAN.md). The two below run today and can fail:
 - **png-helper**: `python3 checks/test_png.py`
   (checks/png.py read back with exact expected values from Pillow-built images;
   seen red against a stub that printed "blank" for everything)
+- **check-gates**: `python3 checks/test_lookgate.py && python3 checks/test_lookshape.py`
+  (the gates m4.sh/m8.sh judge terminal captures with, against real `openloop
+  look` output lines; seen red against stubs that exit 0 for everything — the
+  one-pixel-off and blank-capture cases fail for real)
