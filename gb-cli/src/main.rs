@@ -1,15 +1,14 @@
-//! gb-cli — terminal Game Boy (DMG) frontend. M3a: the headless end-to-end
-//! run (`--headless --frames N --screenshot out.png ROM`); M2: `--info ROM`
-//! prints the cartridge header. `--serial` (M5), `--log` (M7) and the
-//! terminal UI (M4) come later.
+//! gb-cli — terminal Game Boy (DMG) frontend. M2: `--info ROM` prints the
+//! cartridge header; M3: the headless end-to-end run
+//! (`--headless --frames N --screenshot out.png ROM`); M4: the terminal UI
+//! (no `--headless`: raw mode, half-block picture, status line, key map).
+//! `--serial` (M5) and `--log` (M7) come later.
 
 use std::{env, fs, process};
 
+use gb_cli::term;
 use gb_core::cartridge::{CartKind, Cartridge};
 use gb_core::gb::{Gb, CYCLES_PER_FRAME};
-
-/// GOAL.md grey shades for colors 0–3 (lightest to darkest).
-const SHADES: [u8; 4] = [255, 170, 85, 0];
 
 fn die(msg: &str) -> ! {
     eprintln!("gb-cli: {msg}");
@@ -34,6 +33,35 @@ fn print_info(cart: &Cartridge) {
         "checksum: {}",
         if cart.checksum_ok() { "ok" } else { "BAD" }
     );
+}
+
+/// M4 terminal mode (GOAL.md "How a person uses it"): a terminal under
+/// 160×73 gets one line naming the size it needs (exit 0 — checks/m4.sh
+/// drives exactly that case); otherwise the game runs until Esc/q, leaving
+/// the terminal as it was.
+fn run_terminal(cart: &Cartridge) {
+    match crossterm::terminal::size() {
+        Ok((cols, rows)) if cols >= term::MIN_COLS && rows >= term::MIN_ROWS => {}
+        Ok((cols, rows)) => too_small(Some(format!("{cols}x{rows}"))),
+        Err(_) => too_small(None),
+    }
+    term::run(cart).unwrap_or_else(|e| die(&format!("terminal failed: {e}")));
+}
+
+fn too_small(have: Option<String>) -> ! {
+    match have {
+        Some(h) => println!(
+            "gb-cli: terminal too small: needs {}x{}, got {h}",
+            term::MIN_COLS,
+            term::MIN_ROWS
+        ),
+        None => println!(
+            "gb-cli: terminal too small: needs {}x{} (terminal size unknown)",
+            term::MIN_COLS,
+            term::MIN_ROWS
+        ),
+    }
+    process::exit(0);
 }
 
 fn main() {
@@ -84,7 +112,8 @@ fn main() {
         return;
     }
     if !headless {
-        die("terminal mode arrives at M4; for now pass --headless");
+        run_terminal(&cart);
+        return;
     }
     let mut gb = Gb::new(&cart);
     for _ in 0..frames {
@@ -94,7 +123,7 @@ fn main() {
         let pixels: Vec<u8> = gb
             .frame_buffer()
             .iter()
-            .map(|&s| SHADES[(s & 3) as usize])
+            .map(|&s| term::SHADES[(s & 3) as usize].0)
             .collect();
         let file =
             fs::File::create(&path).unwrap_or_else(|e| die(&format!("cannot write {path}: {e}")));

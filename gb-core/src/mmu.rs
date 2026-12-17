@@ -1,12 +1,23 @@
 //! MMU: address map + DMG I/O registers (Pan Docs memory map). Pure: no I/O.
 //!
-//! M3a scope: ROM ONLY carts (roms/dmg-acid2.gb, roms/libbet.gb are 32KB).
+//! M4 scope: ROM ONLY carts (roms/dmg-acid2.gb, roms/libbet.gb are 32KB).
 //! MBC1 banking lands with the CPU test ROMs (M5); writes to $0000–$1FFF are
-//! ignored until then. Joypad reads report "no buttons pressed"; real keys
-//! arrive with the terminal UI (M4).
+//! ignored until then. The joypad ($FF00) reads the BTN_* bits set through
+//! [`Mmu::set_buttons`] (Pan Docs "Joypad Input": pressed = bit 0).
 
 /// Cartridge RAM / open-bus read value when nothing is mapped there.
 const OPEN_BUS: u8 = 0xFF;
+
+/// JOYP button bits (Pan Docs "Joypad Input"): one bit per physical button;
+/// the CLI's key map sets them, $FF00 reads a pressed button as 0.
+pub const BTN_A: u8 = 1 << 0;
+pub const BTN_B: u8 = 1 << 1;
+pub const BTN_SELECT: u8 = 1 << 2;
+pub const BTN_START: u8 = 1 << 3;
+pub const BTN_RIGHT: u8 = 1 << 4;
+pub const BTN_LEFT: u8 = 1 << 5;
+pub const BTN_UP: u8 = 1 << 6;
+pub const BTN_DOWN: u8 = 1 << 7;
 
 pub struct Mmu {
     rom: Vec<u8>,
@@ -17,6 +28,7 @@ pub struct Mmu {
     oam: [u8; 0xA0],
     ie: u8,
     div_acc: u32,
+    buttons: u8,
 }
 
 impl Mmu {
@@ -39,6 +51,7 @@ impl Mmu {
             oam: [0; 0xA0],
             ie: 0x00,
             div_acc: 0,
+            buttons: 0,
         }
     }
 
@@ -59,7 +72,7 @@ impl Mmu {
             0xFEA0..=0xFEFF => OPEN_BUS,
             0xFF00..=0xFF7F => {
                 if addr == 0xFF00 {
-                    (self.io[0] & 0x30) | 0x0F // buttons active-low, none pressed
+                    self.read_joypad()
                 } else {
                     self.io[(addr - 0xFF00) as usize]
                 }
@@ -67,6 +80,36 @@ impl Mmu {
             0xFF80..=0xFFFE => self.hram[(addr - 0xFF80) as usize],
             _ => self.ie, // $FFFF
         }
+    }
+
+    /// JOYP read (Pan Docs "Joypad Input"): bits 5/4 of $FF00 select which
+    /// group reads into the lower nibble — bit 5 = 0 → buttons (bit3 Start,
+    /// bit2 Select, bit1 B, bit0 A), bit 4 = 0 → d-pad (bit3 Down, bit2 Up,
+    /// bit1 Left, bit0 Right); a pressed button reads as 0, so both groups
+    /// selected ($30) read $F. The select bits stay readable in bits 5/4.
+    fn read_joypad(&self) -> u8 {
+        let sel = self.io[0];
+        let mut nib = 0x0F;
+        if (sel & 0x10) == 0 {
+            let pressed = (((self.buttons & BTN_DOWN) != 0) as u8) << 3
+                | (((self.buttons & BTN_UP) != 0) as u8) << 2
+                | (((self.buttons & BTN_LEFT) != 0) as u8) << 1
+                | ((self.buttons & BTN_RIGHT) != 0) as u8;
+            nib &= !pressed;
+        }
+        if (sel & 0x20) == 0 {
+            let pressed = (((self.buttons & BTN_START) != 0) as u8) << 3
+                | (((self.buttons & BTN_SELECT) != 0) as u8) << 2
+                | (((self.buttons & BTN_B) != 0) as u8) << 1
+                | ((self.buttons & BTN_A) != 0) as u8;
+            nib &= !pressed;
+        }
+        (sel & 0x30) | nib
+    }
+
+    /// Set the pressed buttons (BTN_* bits) for the next $FF00 reads.
+    pub fn set_buttons(&mut self, pressed: u8) {
+        self.buttons = pressed;
     }
 
     pub fn write(&mut self, addr: u16, v: u8) {

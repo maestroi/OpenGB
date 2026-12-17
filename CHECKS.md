@@ -42,3 +42,19 @@ exists (see PLAN.md). The two below run today and can fail:
   program's own output); skips when the reference is absent so a fresh clone stays
   green. Seen red on the pre-M3b PPU (blank screenshot) and on a deliberately
   corrupted reference (1-pixel corruption → "DIFF 1 pixel", test fails).
+- **term-render** (M4): `cargo test -p gb-cli --test term_render` — half-block
+  rendering of the 600-frame dmg-acid2 picture judged against
+  test-roms/reference-dmg.png (png crate decode; lit/unlit = the rule
+  `openloop look` decodes captures by: ▀▄█ vs anything else, background = most
+  common colour), plus exact characters on a synthetic frame; skips when the
+  reference is absent. Seen red on a one-pixel white→black corruption of the
+  reference (mismatch 1 vs 0).
+- **term-mode** (M4): `cargo test -p gb-cli --test term_mode` — running without
+  `--headless` where no terminal size is available prints exactly one line
+  naming 160x73 and exits 0 (checks/m4.sh drives the same path through
+  `openloop play ... ended`). Seen red on the pre-M4 stub (exit 1, "terminal
+  mode arrives at M4").
+- **joypad** (M4): `cargo test -p gb-core --test joypad` — $FF00 select/read
+  against the Pan Docs "Joypad Input" bit table (bit5 $10 → buttons SsBA,
+  bit4 $20 → d-pad, pressed = 0, $30 → $F, groups don't leak). Seen red with
+  A/B swapped in read_joypad ("left: 6, right: 5").
