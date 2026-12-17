@@ -15,3 +15,10 @@ exists (see PLAN.md). The two below run today and can fail:
   (the gates m4.sh/m8.sh judge terminal captures with, against real `openloop
   look` output lines; seen red against stubs that exit 0 for everything — the
   one-pixel-off and blank-capture cases fail for real)
+- **cartridge-header**: `cargo test -p gb-core --test cartridge`
+  (real committed ROMs roms/dmg-acid2.gb + roms/libbet.gb against title/type/
+  sizes/checksum values dumped independently, plus synthetic headers with the
+  documented $014D checksum; seen red against the stub — 5 failures, e.g.
+  `left: TooSmall, right: Unsupported(5)` — and against a corrupted acid2 copy
+  via GB_TEST_ROM — 2 failures)
+

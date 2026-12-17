@@ -1,0 +1,17 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --workspace
+      - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo fmt --all --check
+      # GOAL "Done means" also wants outcomes 1-3/5 headless here; those runs
+      # arrive with their milestones (M5+ ROMs, M3 reference compare) and the
+      # [devops] item completes the pipeline (release.yml).

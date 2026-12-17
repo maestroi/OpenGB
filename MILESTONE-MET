@@ -1,6 +1,6 @@
-for f in checks/m?.sh; do test -x "$f" || exit 1; done && test "$(ls checks/m?.sh | wc -l)" = 9 && echo checks-ready
-checks-ready
+./checks/m1.sh
+m1: ok
 ./verify.sh
-verify.sh: no Cargo.toml yet — nothing to check.
-python3 checks/test_lookgate.py && python3 checks/test_lookshape.py
-Ran 8 tests OK; Ran 6 tests OK
+verify.sh: all checks passed.
+cargo test -p gb-core --test cartridge
+test result: ok. 6 passed; 0 failed

@@ -33,3 +33,12 @@
   45-60% for title/all-blocks, so no threshold separates right from wrong there; gif row and
   gif2png.py removed, m8 judges structurally instead.
 - [qa] ./verify.sh → "verify.sh: no Cargo.toml yet — nothing to check." rc0; ./checks/fetch-test-roms.sh --check → "all 14 files present and sha1-verified" rc0, corrupted instr_timing.gb → "SHA1 MISMATCH" rc1, download-mode re-fetch restored rc0. | python3 checks/test_png.py → Ran 7 OK; test_lookgate.py → Ran 8 OK; test_lookshape.py → Ran 6 OK; increment check → "checks-ready" (9 executable m*.sh). | ./checks/m1.sh → rc1 "m1: no Cargo.toml"; m4/m8 → rc1 "gb-cli does not build"; m2/m3/m5/m6/m7 rc101, m9 rc1 — all fail correctly while unmet; roms/ sha1s match REFERENCES.md, committed with LICENSES.md, no gif tracked. | Live strictness probe: real `openloop look reference-dmg.png --ref …` → lookgate rc0 (23040/23040), 1-pixel mutation → rc1 — m4's prior unjudged-capture hole is fixed; m8 judges via lookshape (160x144 + >=64-row shape); m9 uses /tmp/opencode/fresh/target/debug/gb-cli and greps ci.yml for cpu_instrs/instr_timing/reference-dmg/--info. No emulator features exist yet (no Cargo.toml), so nothing user-facing to drive; NOTE: NOTES' "23038" mutation figure differs from my 23039 probe — bookkeeping only, same behavior.
+- M1 done: workspace gb-core+gb-cli builds; `gb-core/src/cartridge.rs` header parse (title incl.
+  $0143 colour-flag case, type, sizes, $014D checksum) — TDD: 6 integration tests red on the stub
+  (`cargo test -p gb-core --test cartridge` → "5 failed … left: TooSmall right: Unsupported(5)"),
+  green after impl ("6 passed; 0 failed"); red-on-wrong-input seen via GB_TEST_ROM on a corrupted
+  acid2 copy ("4 passed; 2 failed"). Gotchas: m1.sh greps the literal word `unsafe` in gb-core/src
+  (doc comments must avoid it); cargo 1.100's unused_dependencies lint → gb-cli's gb-core dep wired
+  at M2. Evidence: `./verify.sh` → "verify.sh: all checks passed."; `./checks/m1.sh` → "m1: ok";
+  ci.yml parses. Minimal ci.yml (build/test/clippy/fmt) added per GOAL "Done means"; outcomes
+  1–3/5 runs + release.yml stay with [devops]/M9 as before.
