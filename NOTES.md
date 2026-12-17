@@ -118,3 +118,18 @@
   "identical"; negative control: 1-pixel-corrupted reference → "DIFF 1 pixel" test FAILS,
   restored → passes; `./verify.sh` → "verify.sh: all checks passed." rc0.
 - [qa] QA-PASS M3b: all claims reproduce; goal met by observed output, not just tests. | ./verify.sh → "verify.sh: all checks passed." rc0; item check (60-frame screenshot + `! png.py | grep -q blank`) → "notblank 160x144 4 colors" rc0; 600-frame run vs test-roms/reference-dmg.png → png.py cmp "identical" and `openloop look --ref` 23040/23040 (100.0%), image viewed: "HELLO WORLD!" + smiley + credit line present in both, four shades, no blank/stripes. | Negative control reproduced independently: 1-pixel-corrupted copy of reference → "DIFF 1 pixel"; test counts as claimed: ppu_line 3 passed, cpu_regmove 2 passed, ppu_reference 1 passed; tree clean. | ACCEPTANCE: M1 met (verify green), M3 met by real output (pixel-identical final picture); M2 met from prior increment; M4–M9 unmet/unclaimed. Note: PNG sha256 of my screenshot differs from the reference file by encoding metadata only (pixel compare is authoritative; look reports full agreement). No CLI/TUI/key/timing surface changed (gb-cli/src untouched), so no play/flicker scenarios apply.
+- M4 done (red→green): terminal UI in gb-cli/src/term.rs (lib half added): 72 half-block
+  rows (▀ top / ▄ bottom / █ both / space when both white — lit = not white, the rule look's
+  ttyFrame decodes by) with truecolor greys, status line (title + keys), raw mode + alternate
+  screen left as found even on panic, 59.7fps pacing, arrows/X/Z/Enter/Backspace with a 250ms
+  hold-then-release (no terminal reports key release; held keys repeat, refreshing the hold);
+  mmu.rs gains BTN_* + set_buttons ($FF00 per Pan Docs Joypad Input: $10→buttons, $20→d-pad,
+  pressed = 0). Real output: `./checks/m4.sh` → "play: 2 steps passed / play: 9 steps passed /
+  lookgate: ok (23040 of 23040 agree, 100.0%) / m4: ok" rc0; `./verify.sh` → "verify.sh: all
+  checks passed." rc0; flicker: raw pty capture has 1 clear-screen + 1 alt-screen entry.
+  Learned/dead ends: tmux capture trims trailing spaces — first run decoded 148×142 and
+  lookgate was 89.4%; fix = pad every line to 160 cells with NBSPs (invisible, decode unlit);
+  reference-dmg.png is 2-bit grayscale; a corruption not crossing the white boundary is
+  invisible to lit/unlit by design (first corrupt attempt passed — had to flip white→black);
+  negative controls: corrupted reference → term_render red (mismatch 1), A/B swapped in
+  read_joypad → joypad red ("left: 6, right: 5"), pre-M4 stub → term_mode red (exit 1).

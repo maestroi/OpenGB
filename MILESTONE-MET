@@ -1,3 +1,3 @@
-M3b: PPU draws dmg-acid2's real picture (tiles + 4 shades), pixel-identical to the reference.
-Command: cargo run -q -p gb-cli -- --headless --frames 60 --screenshot /tmp/opencode/m3b.png roms/dmg-acid2.gb && ! python3 checks/png.py /tmp/opencode/m3b.png | grep -q "^blank"
-Output: "notblank 160x144 4 colors" (rc0); 600-frame run vs test-roms/reference-dmg.png → "identical".
+M4: the terminal shows the game — 160×144 half-block picture + status line, keys, Esc/q, too-small message.
+Command: ./checks/m4.sh
+Output: "play: 2 steps passed / play: 9 steps passed / lookgate: ok (23040 of 23040 agree, 100.0%) / m4: ok" (rc0)
