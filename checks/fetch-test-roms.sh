@@ -6,9 +6,9 @@
 #   ./checks/fetch-test-roms.sh --check  verify only, no downloads (exit 1 on any
 #                                        missing file or sha1 mismatch)
 #
-# sha1s: the three recorded in REFERENCES.md (cpu_instrs, dmg-acid2, libbet —
-# the latter two are committed under roms/ and not re-fetched here); the rest
-# were computed from the copies the loop downloaded for reference reading.
+# sha1s: dmg-acid2/libbet are committed under roms/ (roms/LICENSES.md) and not
+# re-fetched here; cpu_instrs' sha1 is recorded in REFERENCES.md; the rest were
+# computed from the copies the loop downloaded for reference reading.
 set -u
 cd "$(dirname "$0")/.."
 
@@ -29,7 +29,8 @@ d92e362cbb9bfdddd23e6dd04e81cdb25429fe34	cpu_instrs/individual/05-op rp.gb	https
 5753b04e28fa9503e2540e778f10eb134c2526be	cpu_instrs/individual/10-bit ops.gb	https://raw.githubusercontent.com/retrio/gb-test-roms/master/cpu_instrs/individual/10-bit%20ops.gb
 5bd6040bf3b2f8270256ff51ca9671e26b151c0a	cpu_instrs/individual/11-op a,(hl).gb	https://raw.githubusercontent.com/retrio/gb-test-roms/master/cpu_instrs/individual/11-op%20a%2C(hl).gb
 f740e20f3b916448395c795c8fdc0cc1848e7436	instr_timing/instr_timing.gb	https://raw.githubusercontent.com/retrio/gb-test-roms/master/instr_timing/instr_timing.gb
-664fd8735679225b949ce881212223a1a476b222	reference-dmg.png	https://raw.githubusercontent.com/mattcurrie/dmg-acid2/master/img/reference-dmg.png"
+664fd8735679225b949ce881212223a1a476b222	reference-dmg.png	https://raw.githubusercontent.com/mattcurrie/dmg-acid2/master/img/reference-dmg.png
+dede8e88df63dbcc1ca51512936737e3adb03ad4	libbet.gif	https://user-images.githubusercontent.com/13617183/47114879-ff63f380-d22a-11e8-8129-665107cea2f3.gif"
 
 verify() { # sha1 relpath
     if [ ! -f "$DEST/$2" ]; then
