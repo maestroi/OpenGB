@@ -4,18 +4,18 @@ Checks for the milestone scripts (`checks/m1.sh … m9.sh`) are not listed here:
 each proves its ACCEPTANCE milestone and only passes once that milestone's code
 exists (see PLAN.md). The two below run today and can fail:
 
-- **test-roms**: `./checks/fetch-test-roms.sh --check`
+- **test-roms** (M3/M5–M7): `./checks/fetch-test-roms.sh --check`
   (sha1-verifies the 14 downloaded ROMs/references against REFERENCES.md and the
   recorded hashes; fails on a missing file or mismatch — seen red on a corrupted
   `instr_timing.gb`)
-- **png-helper**: `python3 checks/test_png.py`
+- **png-helper** (M3): `python3 checks/test_png.py`
   (checks/png.py read back with exact expected values from Pillow-built images;
   seen red against a stub that printed "blank" for everything)
-- **check-gates**: `python3 checks/test_lookgate.py && python3 checks/test_lookshape.py`
+- **check-gates** (M4/M8): `python3 checks/test_lookgate.py && python3 checks/test_lookshape.py`
   (the gates m4.sh/m8.sh judge terminal captures with, against real `openloop
   look` output lines; seen red against stubs that exit 0 for everything — the
   one-pixel-off and blank-capture cases fail for real)
-- **cartridge-header**: `cargo test -p gb-core --test cartridge`
+- **cartridge-header** (M2): `cargo test -p gb-core --test cartridge`
   (real committed ROMs roms/dmg-acid2.gb + roms/libbet.gb against title/type/
   sizes/checksum values dumped independently, plus synthetic headers with the
   documented $014D checksum; seen red against the stub — 5 failures, e.g.
