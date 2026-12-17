@@ -64,7 +64,7 @@
   $0143 colour-flag case), the type by name, ROM/RAM sizes and header-checksum validity for
   dmg-acid2, cpu_instrs and libbet; a missing file, a file too small to be a cartridge, or an
   unsupported type each print one line and exit 1, never panic (check: ./checks/m2.sh)
-- [ ] M3b The PPU draws acid2's picture: real tiles and shades appear, not a blank frame (check:
+- [x] M3b The PPU draws acid2's picture: real tiles and shades appear, not a blank frame (check:
   cargo run -q -p gb-cli -- --headless --frames 60 --screenshot /tmp/opencode/m3b.png
   roms/dmg-acid2.gb && ! python3 checks/png.py /tmp/opencode/m3b.png | grep -q "^blank")
 - [ ] M3 Headless screenshot matches reference: dmg-acid2's final picture (N per its README) is
