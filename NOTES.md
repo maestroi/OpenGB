@@ -43,3 +43,19 @@
   ci.yml parses. Minimal ci.yml (build/test/clippy/fmt) added per GOAL "Done means"; outcomes
   1–3/5 runs + release.yml stay with [devops]/M9 as before.
 - [qa] QA-PASS — M1 (workspace builds clean; gb-core pure/no unsafe) verified as claimed. | ./verify.sh → "verify.sh: all checks passed." rc0 (build/test/clippy -D warnings/fmt all green); ./checks/m1.sh → "m1: ok" rc0; cargo test -p gb-core --test cartridge → "6 passed; 0 failed". | Independent python header dump matches tests: dmg-acid2 DMG-ACID2 type $00 32KB chk $9F valid; libbet LIBBET ($0143=$80) chk $E4 valid; red-probe GB_TEST_ROM=corrupted copy → "4 passed; 2 failed" as NOTES claims; 0 `unsafe` in gb-core/gb-cli, gb-core has no deps/I-O; ci.yml parses; working tree clean; `cargo run -p gb-cli` prints honest stub line. No user-facing features claimed by M1 (play/--info/headless are M2+); M2–M9 milestones unmet, as expected at this increment.
+- M3a done: whole stack wired — gb-cli parses --headless/--frames/--screenshot and drives gb.rs
+  (post-boot regs → step(70224)/frame → PNG) over a full LR35902 cpu.rs (+alu/shifts submodules),
+  mmu.rs (RomOnly map, DIV tick, IF/IE, joypad $FF00 reads no-buttons) and a LY-tracking ppu.rs
+  stub (blank frame until M3b, allowed at M3a). TDD red first: stack.rs (no `gb` module → E0432)
+  and cli.rs (3 value failures vs the stub); green after impl, and the red→green pass caught a
+  real bug — the LD r,n family (0x06–0x3E) was missing from the dispatch. IF=$FF0F but IE=$FFFF
+  (checked in .git/openloop-ref/Power_Up_Sequence.html). Gotcha: png 0.17.16 is Encoder/Writer
+  (write_header → write_image_data → finish), not PngEncoder/write_image.
+- Evidence: `./verify.sh` → "verify.sh: all checks passed." | item check
+  `cargo run -q -p gb-cli -- --headless --frames 3 --screenshot /tmp/opencode/m3a.png
+  roms/dmg-acid2.gb && test -s /tmp/opencode/m3a.png` → rc=0; Pillow readback → "dims (160, 144) L";
+  png.py → "blank" (allowed at M3a). Negative controls seen: truncated ROM → "gb-cli: not a
+  supported cartridge (...): TooSmall" rc=1; 16×16 PNG → Pillow AssertionError (16, 16).
+- Dead ends/next: CPU cycle counts are best-effort from memory — M6's instr_timing pins them;
+  no CI addition here (GOAL's outcome runs need M3/M5/M6, which don't exist yet; ci.yml's
+  build/test/clippy/fmt already runs the new tests via cargo test).

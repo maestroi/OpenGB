@@ -1,6 +1,87 @@
-//! gb-cli: terminal Game Boy frontend. M1 stub: the workspace exists and
-//! builds; `--info` (M2), headless (M3) and the terminal UI (M4) come later.
+//! gb-cli — terminal Game Boy (DMG) frontend. M3a: the headless end-to-end
+//! run (`--headless --frames N --screenshot out.png ROM`); `--info` (M2),
+//! `--serial` (M5), `--log` (M7) and the terminal UI (M4) come later.
+
+use std::{env, fs, process};
+
+use gb_core::cartridge::Cartridge;
+use gb_core::gb::{Gb, CYCLES_PER_FRAME};
+
+/// GOAL.md grey shades for colors 0–3 (lightest to darkest).
+const SHADES: [u8; 4] = [255, 170, 85, 0];
+
+fn die(msg: &str) -> ! {
+    eprintln!("gb-cli: {msg}");
+    process::exit(1);
+}
 
 fn main() {
-    println!("gb-cli: workspace skeleton (M1); no game yet");
+    let args: Vec<String> = env::args().skip(1).collect();
+    let mut headless = false;
+    let mut frames: u32 = 1;
+    let mut screenshot: Option<String> = None;
+    let mut rom: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        match a {
+            "--headless" => headless = true,
+            "--frames" => {
+                i += 1;
+                frames = args
+                    .get(i)
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or_else(|| die("--frames needs a number"));
+            }
+            "--screenshot" => {
+                i += 1;
+                screenshot = Some(
+                    args.get(i)
+                        .cloned()
+                        .unwrap_or_else(|| die("--screenshot needs a path")),
+                );
+            }
+            other if other.starts_with('-') => die(&format!("unknown flag {other}")),
+            other => {
+                if rom.is_some() {
+                    die("more than one ROM given");
+                }
+                rom = Some(other.to_string());
+            }
+        }
+        i += 1;
+    }
+    let rom_path = rom.unwrap_or_else(|| die("no ROM given"));
+    if !headless {
+        die("terminal mode arrives at M4; for now pass --headless");
+    }
+    let bytes =
+        fs::read(&rom_path).unwrap_or_else(|e| die(&format!("cannot read {rom_path}: {e}")));
+    let cart = Cartridge::load(&bytes)
+        .unwrap_or_else(|e| die(&format!("not a supported cartridge ({rom_path}): {e:?}")));
+    let mut gb = Gb::new(&cart);
+    for _ in 0..frames {
+        gb.step(CYCLES_PER_FRAME);
+    }
+    if let Some(path) = screenshot {
+        let pixels: Vec<u8> = gb
+            .frame_buffer()
+            .iter()
+            .map(|&s| SHADES[(s & 3) as usize])
+            .collect();
+        let file =
+            fs::File::create(&path).unwrap_or_else(|e| die(&format!("cannot write {path}: {e}")));
+        let mut enc = png::Encoder::new(file, 160, 144);
+        enc.set_color(png::ColorType::Grayscale);
+        enc.set_depth(png::BitDepth::Eight);
+        let mut w = enc
+            .write_header()
+            .unwrap_or_else(|e| die(&format!("PNG header failed for {path}: {e}")));
+        if let Err(e) = w.write_image_data(&pixels) {
+            die(&format!("PNG encode failed for {path}: {e}"));
+        }
+        if let Err(e) = w.finish() {
+            die(&format!("PNG finish failed for {path}: {e}"));
+        }
+    }
 }

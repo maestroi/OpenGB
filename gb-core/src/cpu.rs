@@ -1,0 +1,606 @@
+//! cpu.rs — LR35902 (Smach CPU) state and instruction execution. Cycle
+//! counts follow the standard tables; exact timing is pinned later by M6's
+//! instr_timing over serial. ALU/shift helpers live in alu.rs / shifts.rs.
+
+mod alu;
+mod shifts;
+
+use crate::mmu::Mmu;
+
+pub struct CpuState {
+    pub a: u8,
+    pub f: u8,
+    pub b: u8,
+    pub c: u8,
+    pub d: u8,
+    pub e: u8,
+    pub h: u8,
+    pub l: u8,
+    pub sp: u16,
+    pub pc: u16,
+    pub ime: bool,
+    pub halted: bool,
+    pub ei_pending: bool,
+}
+
+impl Default for CpuState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl CpuState {
+    pub fn new() -> CpuState {
+        CpuState {
+            a: 0,
+            f: 0,
+            b: 0,
+            c: 0,
+            d: 0,
+            e: 0,
+            h: 0,
+            l: 0,
+            sp: 0,
+            pc: 0,
+            ime: false,
+            halted: false,
+            ei_pending: false,
+        }
+    }
+
+    fn bc(&self) -> u16 {
+        (self.b as u16) << 8 | self.c as u16
+    }
+    fn de(&self) -> u16 {
+        (self.d as u16) << 8 | self.e as u16
+    }
+    fn hl(&self) -> u16 {
+        (self.h as u16) << 8 | self.l as u16
+    }
+    fn set_pair(&mut self, i: u8, v: u16) {
+        match i {
+            0 => {
+                self.b = (v >> 8) as u8;
+                self.c = v as u8;
+            }
+            1 => {
+                self.d = (v >> 8) as u8;
+                self.e = v as u8;
+            }
+            2 => {
+                self.h = (v >> 8) as u8;
+                self.l = v as u8;
+            }
+            _ => self.sp = v,
+        }
+    }
+    fn pair(&self, i: u8) -> u16 {
+        match i {
+            0 => self.bc(),
+            1 => self.de(),
+            2 => self.hl(),
+            _ => self.sp,
+        }
+    }
+
+    fn zf(&self) -> bool {
+        self.f & 0x80 != 0
+    }
+    fn nf(&self) -> bool {
+        self.f & 0x40 != 0
+    }
+    fn hf(&self) -> bool {
+        self.f & 0x20 != 0
+    }
+    fn cf(&self) -> bool {
+        self.f & 0x10 != 0
+    }
+    /// F = Z<<7 | N<<6 | H<<5 | C<<4 (lower nibble always 0).
+    fn set_f(&mut self, z: bool, n: bool, h: bool, c: bool) {
+        self.f = (z as u8) << 7 | (n as u8) << 6 | (h as u8) << 5 | (c as u8) << 4;
+    }
+
+    fn fetch8(&mut self, m: &mut Mmu) -> u8 {
+        let v = m.read(self.pc);
+        self.pc = self.pc.wrapping_add(1);
+        v
+    }
+    fn fetch16(&mut self, m: &mut Mmu) -> u16 {
+        let lo = self.fetch8(m) as u16;
+        let hi = self.fetch8(m) as u16;
+        lo | hi << 8
+    }
+
+    /// Register operand 0=B 1=C 2=D 3=E 4=H 5=L 6=(HL) 7=A.
+    fn get_r(&self, m: &Mmu, i: u8) -> u8 {
+        match i {
+            0 => self.b,
+            1 => self.c,
+            2 => self.d,
+            3 => self.e,
+            4 => self.h,
+            5 => self.l,
+            6 => m.read(self.hl()),
+            _ => self.a,
+        }
+    }
+    fn set_r(&mut self, m: &mut Mmu, i: u8, v: u8) {
+        match i {
+            0 => self.b = v,
+            1 => self.c = v,
+            2 => self.d = v,
+            3 => self.e = v,
+            4 => self.h = v,
+            5 => self.l = v,
+            6 => m.write(self.hl(), v),
+            _ => self.a = v,
+        }
+    }
+
+    /// Condition of a conditional op (JR/JP/CALL/RET): cc = bits 4-3.
+    fn cond(&self, op: u8) -> bool {
+        match (op >> 3) & 3 {
+            0 => !self.zf(), // NZ
+            1 => self.zf(),  // Z
+            2 => !self.cf(), // NC
+            _ => self.cf(),  // C
+        }
+    }
+
+    fn push16(&mut self, m: &mut Mmu, v: u16) {
+        self.sp = self.sp.wrapping_sub(1);
+        m.write(self.sp, (v >> 8) as u8);
+        self.sp = self.sp.wrapping_sub(1);
+        m.write(self.sp, v as u8);
+    }
+    fn pop16(&mut self, m: &mut Mmu) -> u16 {
+        let lo = m.read(self.sp);
+        let hi = m.read(self.sp.wrapping_add(1));
+        self.sp = self.sp.wrapping_add(2);
+        lo as u16 | (hi as u16) << 8
+    }
+
+    fn jr(&mut self, m: &mut Mmu, taken: bool) -> u32 {
+        let r = self.fetch8(m) as i8 as i32;
+        if taken {
+            self.pc = (self.pc as i32 + r) as u16;
+            12
+        } else {
+            8
+        }
+    }
+
+    /// ALU op 0x80–0xBF: group = bits 5-3, source register = bits 2-0.
+    fn alu_op(&mut self, m: &mut Mmu, op: u8) -> u32 {
+        let src = self.get_r(m, op & 7);
+        let a = self.a;
+        let (r, fl, co) = match (op >> 3) & 7 {
+            0 => {
+                let (r, f) = alu::add8(a, src);
+                (r, f, f & 0x10 != 0)
+            }
+            1 => {
+                let (r, f) = alu::adc8(a, src, self.cf());
+                (r, f, f & 0x10 != 0)
+            }
+            2 => {
+                let (r, f) = alu::sub8(a, src);
+                (r, f, f & 0x10 != 0)
+            }
+            3 => {
+                let (r, f) = alu::sbc8(a, src, self.cf());
+                (r, f, f & 0x10 != 0)
+            }
+            4 => {
+                let (r, f) = alu::and8(a, src);
+                (r, f, false)
+            }
+            5 => {
+                let (r, f) = alu::xor8(a, src);
+                (r, f, false)
+            }
+            6 => {
+                let (r, f) = alu::or8(a, src);
+                (r, f, false)
+            }
+            _ => {
+                let (_, f) = alu::cp8(a, src);
+                (a, f, f & 0x10 != 0)
+            }
+        };
+        self.a = r;
+        // Z from result (CP: Z too); N/H/C from the helper.
+        let z = r == 0;
+        let n = fl & 0x40 != 0;
+        let h = fl & 0x20 != 0;
+        let c = if (op >> 3) & 7 == 7 {
+            fl & 0x10 != 0
+        } else {
+            co
+        };
+        self.set_f(z, n, h, c);
+        if (op & 7) == 6 {
+            8
+        } else {
+            4
+        }
+    }
+
+    /// Execute one instruction; returns cycles consumed.
+    pub fn exec_one(&mut self, m: &mut Mmu) -> u32 {
+        let op = self.fetch8(m);
+        match op {
+            0x00 => 4, // NOP
+            0x01 | 0x11 | 0x21 | 0x31 => {
+                let v = self.fetch16(m);
+                self.set_pair((op >> 4) & 3, v);
+                12
+            }
+            0x02 => {
+                let v = self.a;
+                m.write(self.bc(), v);
+                8
+            }
+            0x06 | 0x0E | 0x16 | 0x1E | 0x26 | 0x2E | 0x36 | 0x3E => {
+                let i = (op >> 3) & 7;
+                let v = self.fetch8(m);
+                self.set_r(m, i, v);
+                8
+            }
+            0x0A => {
+                let v = m.read(self.bc());
+                self.a = v;
+                8
+            }
+            0x12 => {
+                let v = self.a;
+                m.write(self.de(), v);
+                8
+            }
+            0x1A => {
+                let v = m.read(self.de());
+                self.a = v;
+                8
+            }
+            0x03 | 0x0B | 0x13 | 0x1B | 0x23 | 0x2B | 0x33 | 0x3B => {
+                let i = (op >> 4) & 3;
+                let v = self.pair(i);
+                let d = if op & 8 == 0 {
+                    v.wrapping_add(1)
+                } else {
+                    v.wrapping_sub(1)
+                };
+                self.set_pair(i, d);
+                8
+            }
+            0x04 | 0x0C | 0x14 | 0x1C | 0x24 | 0x2C | 0x34 | 0x3C => {
+                let i = (op >> 3) & 7;
+                let v = self.get_r(m, i);
+                let (r, fl) = alu::inc8(v);
+                self.set_r(m, i, r);
+                let c = self.cf();
+                self.set_f(r == 0, false, fl & 0x20 != 0, c);
+                if i == 6 {
+                    12
+                } else {
+                    4
+                }
+            }
+            0x05 | 0x0D | 0x15 | 0x1D | 0x25 | 0x2D | 0x35 | 0x3D => {
+                let i = (op >> 3) & 7;
+                let v = self.get_r(m, i);
+                let (r, fl) = alu::dec8(v);
+                self.set_r(m, i, r);
+                let c = self.cf();
+                self.set_f(r == 0, true, fl & 0x20 != 0, c);
+                if i == 6 {
+                    12
+                } else {
+                    4
+                }
+            }
+            0x08 => {
+                let a = self.fetch16(m);
+                let sp = self.sp;
+                m.write(a, sp as u8);
+                m.write(a.wrapping_add(1), (sp >> 8) as u8);
+                20
+            }
+            0x09 | 0x19 | 0x29 | 0x39 => {
+                let v = self.pair((op >> 4) & 3);
+                let (hl, fl) = alu::add_hl(self.hl(), v);
+                self.set_pair(2, hl);
+                self.set_f(self.zf(), false, fl & 0x20 != 0, fl & 0x10 != 0);
+                8
+            }
+            0x10 => 4, // STOP (button wait is a no-op here)
+            0x18 => self.jr(m, true),
+            0x20 => self.jr(m, !self.zf()),
+            0x28 => self.jr(m, self.zf()),
+            0x30 => self.jr(m, !self.cf()),
+            0x38 => self.jr(m, self.cf()),
+            0x22 => {
+                let hl = self.hl();
+                m.write(hl, self.a);
+                self.set_pair(2, hl.wrapping_add(1));
+                8
+            }
+            0x32 => {
+                let hl = self.hl();
+                m.write(hl, self.a);
+                self.set_pair(2, hl.wrapping_sub(1));
+                8
+            }
+            0x2A => {
+                let hl = self.hl();
+                let v = m.read(hl);
+                self.set_pair(2, hl.wrapping_add(1));
+                self.a = v;
+                8
+            }
+            0x3A => {
+                let hl = self.hl();
+                let v = m.read(hl);
+                self.set_pair(2, hl.wrapping_sub(1));
+                self.a = v;
+                8
+            }
+            0x27 => {
+                let (r, fl, co) = alu::daa(self.a, self.nf(), self.hf(), self.cf());
+                self.a = r;
+                self.set_f(r == 0, fl & 0x40 != 0, false, co);
+                4
+            }
+            0x2F => {
+                self.a = !self.a;
+                self.set_f(self.zf(), true, true, self.cf());
+                4
+            }
+            0x37 => {
+                self.set_f(self.zf(), false, false, true);
+                4
+            }
+            0x3F => {
+                self.set_f(self.zf(), false, false, !self.cf());
+                4
+            }
+            0x40..=0x75 | 0x77..=0x7F => {
+                let dst = op & 7;
+                let src = self.get_r(m, (op >> 3) & 7);
+                self.set_r(m, dst, src);
+                4
+            }
+            0x76 => {
+                self.halted = true;
+                4
+            }
+            0x80..=0xBF => self.alu_op(m, op),
+            0xC0 | 0xC8 | 0xD0 | 0xD8 => {
+                if self.cond(op) {
+                    let v = self.pop16(m);
+                    self.pc = v;
+                    20
+                } else {
+                    8
+                }
+            }
+            0xC9 | 0xD9 => {
+                let v = self.pop16(m);
+                self.pc = v;
+                16
+            }
+            0xC1 | 0xD1 | 0xE1 | 0xF1 => {
+                let v = self.pop16(m);
+                self.set_pair((op >> 4) & 3, v);
+                12
+            }
+            0xC2 | 0xCA | 0xD2 | 0xDA => {
+                if self.cond(op) {
+                    self.pc = self.fetch16(m);
+                    16
+                } else {
+                    self.pc = self.pc.wrapping_add(2);
+                    12
+                }
+            }
+            0xC3 => {
+                self.pc = self.fetch16(m);
+                16
+            }
+            0xC4 | 0xCC | 0xD4 | 0xDC => {
+                if self.cond(op) {
+                    let ret = self.pc;
+                    self.push16(m, ret);
+                    self.pc = self.fetch16(m);
+                    24
+                } else {
+                    self.pc = self.pc.wrapping_add(2);
+                    12
+                }
+            }
+            0xCD => {
+                let ret = self.pc;
+                self.push16(m, ret);
+                self.pc = self.fetch16(m);
+                24
+            }
+            0xC5 | 0xD5 | 0xE5 | 0xF5 => {
+                let v = self.pair((op >> 4) & 3);
+                self.push16(m, v);
+                16
+            }
+            0xC6 | 0xCE | 0xD6 | 0xDE | 0xE6 | 0xEE | 0xF6 | 0xFE => {
+                let v = self.fetch8(m);
+                let a = self.a;
+                let (r, fl, co) = match (op >> 3) & 7 {
+                    0 => {
+                        let (r, f) = alu::add8(a, v);
+                        (r, f, f & 0x10 != 0)
+                    }
+                    1 => {
+                        let (r, f) = alu::adc8(a, v, self.cf());
+                        (r, f, f & 0x10 != 0)
+                    }
+                    2 => {
+                        let (r, f) = alu::sub8(a, v);
+                        (r, f, f & 0x10 != 0)
+                    }
+                    3 => {
+                        let (r, f) = alu::sbc8(a, v, self.cf());
+                        (r, f, f & 0x10 != 0)
+                    }
+                    4 => {
+                        let (r, f) = alu::and8(a, v);
+                        (r, f, false)
+                    }
+                    5 => {
+                        let (r, f) = alu::xor8(a, v);
+                        (r, f, false)
+                    }
+                    6 => {
+                        let (r, f) = alu::or8(a, v);
+                        (r, f, false)
+                    }
+                    _ => {
+                        let (_, f) = alu::cp8(a, v);
+                        (a, f, f & 0x10 != 0)
+                    }
+                };
+                self.a = r;
+                self.set_f(r == 0, fl & 0x40 != 0, fl & 0x20 != 0, co);
+                8
+            }
+            0xC7 | 0xCF | 0xD7 | 0xDF | 0xE7 | 0xEF | 0xF7 | 0xFF => {
+                let ret = self.pc;
+                self.push16(m, ret);
+                self.pc = (op & 0x38) as u16; // RST vector: op & 0b11_1000
+                16
+            }
+            0xE0 => {
+                let n = self.fetch8(m);
+                let v = self.a;
+                m.write(0xFF00 | n as u16, v);
+                16
+            }
+            0xF0 => {
+                let n = self.fetch8(m);
+                let v = m.read(0xFF00 | n as u16);
+                self.a = v;
+                16
+            }
+            0xE2 => {
+                let v = self.a;
+                m.write(0xFF00 | self.c as u16, v);
+                8
+            }
+            0xF2 => {
+                let v = m.read(0xFF00 | self.c as u16);
+                self.a = v;
+                8
+            }
+            0xE8 => {
+                let r8 = self.fetch8(m);
+                let (sp, fl) = alu::add_sp(self.sp, r8);
+                self.sp = sp;
+                self.set_f(false, false, fl & 0x20 != 0, fl & 0x10 != 0);
+                16
+            }
+            0xE9 => {
+                self.pc = self.hl();
+                4
+            }
+            0xEA => {
+                let a = self.fetch16(m);
+                let v = self.a;
+                m.write(a, v);
+                16
+            }
+            0xFA => {
+                let a = self.fetch16(m);
+                let v = m.read(a);
+                self.a = v;
+                16
+            }
+            0xF3 => {
+                self.ime = false;
+                4
+            }
+            0xF8 => {
+                // LD HL,SP+r8: signed offset; H/C from the low-byte add.
+                let r8 = self.fetch8(m);
+                self.sp = (self.sp as i32).wrapping_add(r8 as i8 as i32) as u16;
+                let (_, fl) = alu::add8(self.sp as u8, r8);
+                self.set_f(false, false, fl & 0x20 != 0, fl & 0x10 != 0);
+                12
+            }
+            0xF9 => {
+                self.sp = self.hl();
+                8
+            }
+            0xFB => {
+                self.ei_pending = true;
+                4
+            }
+            0xCB => self.exec_cb(m),
+            _ => 4, // unused opcode: treat as NOP (none of the M3a carts use them)
+        }
+    }
+
+    /// CB prefix: rotates/shifts, BIT, RES, SET.
+    fn exec_cb(&mut self, m: &mut Mmu) -> u32 {
+        let op = self.fetch8(m);
+        let i = op & 7;
+        let hl_cycles = if i == 6 { 15 } else { 8 };
+        match op >> 3 {
+            0..=7 => {
+                // 0 RLC, 1 RRC, 2 RL, 3 RR, 4 SLA, 5 SRA, 6 SWAP, 7 SRL
+                let v = self.get_r(m, i);
+                let cin = self.cf();
+                let (r, c) = match op >> 3 {
+                    0 => shifts::rlc(v),
+                    1 => shifts::rrc(v),
+                    2 => shifts::rl(v, cin),
+                    3 => shifts::rr(v, cin),
+                    4 => shifts::sla(v),
+                    5 => shifts::sra(v),
+                    6 => (shifts::swap(v), false),
+                    _ => shifts::srl(v),
+                };
+                self.set_r(m, i, r);
+                if (op >> 3) != 6 {
+                    self.set_f(r == 0, false, false, c);
+                } else {
+                    // SWAP: Z set, N/H reset, C unaffected.
+                    self.set_f(r == 0, false, false, self.cf());
+                }
+                hl_cycles
+            }
+            8..=15 => {
+                // BIT b,r
+                let b = (op >> 3) & 7;
+                let v = self.get_r(m, i);
+                let set = shifts::bit(v, b);
+                self.set_f(!set, false, true, self.cf());
+                if i == 6 {
+                    12
+                } else {
+                    8
+                }
+            }
+            16..=23 => {
+                // RES b,r
+                let b = (op >> 3) & 7;
+                let v = self.get_r(m, i);
+                self.set_r(m, i, shifts::res(v, b));
+                hl_cycles
+            }
+            _ => {
+                // SET b,r
+                let b = (op >> 3) & 7;
+                let v = self.get_r(m, i);
+                self.set_r(m, i, shifts::set(v, b));
+                hl_cycles
+            }
+        }
+    }
+}

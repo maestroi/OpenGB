@@ -5,5 +5,5 @@ edition.workspace = true
 description = "Terminal Game Boy (DMG) frontend"
 
 [dependencies]
-# gb-core wired in at M2 (gb-cli --info); kept out until used so cargo's
-# unused-dependency lint stays quiet.
+gb-core = { path = "../gb-core" }
+png = "0.17"

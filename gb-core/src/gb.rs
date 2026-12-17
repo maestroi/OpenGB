@@ -1,0 +1,90 @@
+//! gb.rs — the console: wires cartridge, cpu, mmu and ppu. Steps consume
+//! cycles (CPU executes, MMU ticks DIV, PPU advances LY), handles interrupts.
+
+use crate::cartridge::Cartridge;
+use crate::cpu::CpuState;
+use crate::mmu::Mmu;
+use crate::ppu::Ppu;
+
+/// Cycles per frame: 456 cycles/line × 152 lines (+ vblank headroom the PPU
+/// ignores here) = 70224, the DMG's 59.73 frames/s.
+pub const CYCLES_PER_FRAME: u32 = 456 * 154;
+
+pub struct Gb {
+    cpu: CpuState,
+    mmu: Mmu,
+    ppu: Ppu,
+}
+
+impl Gb {
+    /// Post-boot DMG state per GOAL.md "Facts about the target" (Pan Docs,
+    /// "Power Up Sequence"): registers as listed there, PC=$0100, IME off.
+    pub fn new(cart: &Cartridge) -> Gb {
+        let mut cpu = CpuState::new();
+        cpu.a = 0x01;
+        cpu.f = 0xB0;
+        cpu.b = 0x00;
+        cpu.c = 0x13;
+        cpu.d = 0x00;
+        cpu.e = 0xD8;
+        cpu.h = 0x01;
+        cpu.l = 0x4D;
+        cpu.sp = 0xFFFE;
+        cpu.pc = 0x0100;
+        Gb {
+            cpu,
+            mmu: Mmu::new(cart),
+            ppu: Ppu::new(),
+        }
+    }
+
+    /// Read access for tests and the CLI's status line.
+    pub fn cpu(&self) -> &CpuState {
+        &self.cpu
+    }
+
+    /// Consume `cycles`: hardware runs (DIV, PPU/LY), CPU executes, pending
+    /// interrupts fire when IME is on.
+    pub fn step(&mut self, cycles: u32) {
+        self.mmu.tick(cycles);
+        self.ppu.step(&mut self.mmu, cycles);
+        let mut left = cycles;
+        while left > 0 {
+            if self.cpu.ei_pending {
+                self.cpu.ime = true;
+                self.cpu.ei_pending = false;
+            }
+            if self.cpu.halted {
+                left = left.saturating_sub(4);
+                continue;
+            }
+            if self.cpu.ime {
+                let pending = self.mmu.io_get(0x0F) & self.mmu.ie_value() & 0x1F;
+                if pending != 0 {
+                    self.service_interrupt(pending);
+                    left = left.saturating_sub(20);
+                    continue;
+                }
+            }
+            let t = self.cpu.exec_one(&mut self.mmu);
+            left = left.saturating_sub(t.max(1));
+        }
+    }
+
+    /// Highest-priority pending interrupt wins: vblank, lcd, timer, serial,
+    /// joypad → vectors $40/$48/$50/$58/$60; IF bit cleared, IME off.
+    fn service_interrupt(&mut self, pending: u8) {
+        let bit = (0..5u8)
+            .find(|&i| pending & (1 << i) != 0)
+            .expect("pending");
+        self.mmu.ack_interrupt(1 << bit);
+        self.cpu.halted = false;
+        self.cpu.ime = false;
+        self.cpu.pc = 0x40 + bit as u16 * 8;
+    }
+
+    /// The 160×144 framebuffer, shade indices 0–3.
+    pub fn frame_buffer(&self) -> &[u8] {
+        self.ppu.frame()
+    }
+}

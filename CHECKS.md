@@ -21,4 +21,11 @@ exists (see PLAN.md). The two below run today and can fail:
   documented $014D checksum; seen red against the stub — 5 failures, e.g.
   `left: TooSmall, right: Unsupported(5)` — and against a corrupted acid2 copy
   via GB_TEST_ROM — 2 failures)
+- **stack-end-to-end** (M3a): `cargo run -q -p gb-cli -- --headless --frames
+  3 --screenshot /tmp/opencode/m3a.png roms/dmg-acid2.gb && python3 -c "from
+  PIL import Image; im = Image.open('/tmp/opencode/m3a.png'); assert im.size
+  == (160, 144), im.size; print(im.size)"` (drives the wired stack over a real
+  ROM; the PNG is read back by independent Pillow at exact 160×144 — seen red
+  on a truncated ROM, CLI exits 1 "TooSmall", and on a 16×16 PNG, the assert
+  fails; the picture is blank until M3b, which is allowed at M3a)
 

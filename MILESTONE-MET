@@ -1,6 +1,6 @@
-./checks/m1.sh
-m1: ok
+cargo run -q -p gb-cli -- --headless --frames 3 --screenshot /tmp/opencode/m3a.png roms/dmg-acid2.gb && test -s /tmp/opencode/m3a.png
+item-check rc=0
+python3 -c "from PIL import Image; im = Image.open('/tmp/opencode/m3a.png'); assert im.size == (160, 144), im.size; print('dims', im.size, im.mode)"
+dims (160, 144) L
 ./verify.sh
 verify.sh: all checks passed.
-cargo test -p gb-core --test cartridge
-test result: ok. 6 passed; 0 failed

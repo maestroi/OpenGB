@@ -2,3 +2,7 @@
 //! (GOAL.md constraints).
 
 pub mod cartridge;
+pub mod cpu;
+pub mod gb;
+pub mod mmu;
+pub mod ppu;
