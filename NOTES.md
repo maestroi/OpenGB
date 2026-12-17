@@ -17,3 +17,18 @@
 - CI for outcomes 1–3/5 is deferred to the [devops] item (PLAN puts the pipeline there;
   m9.sh already asserts ci.yml runs it); no .github/workflows yet, so none added here.
 - [qa] reopened "[checks] Build one check script per ACCEPTANCE.md milestone — `checks/m1.sh … checks/m9.sh`": GOAL NOT MET (m4/m8): m4.sh saves $EVID/m4.png but never compares or judges it — no `png.py cmp` vs test-roms/reference-dmg.png, no `look`; a gb-cli drawing garbage/blank behind a "DMG-ACID2" status line and exiting cleanly passes, so m4 exits 0 when M4 ("screen step vs reference", half-block picture) is not met; m8.sh likewise saves m8.png unjudged. Prove it by adding `python3 checks/png.py cmp "$EVID/m4.png" test-roms/reference-dmg.png` (or `openloop look $EVID/m4.png --ref test-roms/reference-dmg.png`) to m4.sh. | GOAL NOT MET (m9): m9.sh builds the fresh clone into /tmp/opencode/fresh/target but then checks `target/debug/gb-cli` (local path) — in a clean checkout where M9 is met it exits 1 (false negative, violates "exactly when met"); NOTES' "m9.sh already asserts ci.yml runs it [outcomes 1–3/5]" is false — it only greps fetch-test-roms/clippy/fmt, never the outcome runs GOAL "Done means" requires in CI. | ALSO: fetch-test-roms.sh header says dmg-acid2/libbet are "committed under roms/" — no roms/ exists (git ls-files has none), yet m2/m3/m8/m9 read roms/dmg-acid2.gb and roms/libbet.gb and nothing in the increment fetches them.
+- [checks QA fixes] roms/ now real: dmg-acid2.gb e04b6f1b754fca299bea97fc54d00763a6f6b3ef and
+  libbet.gb bc173e97e0f9509051de84b33b0ce9ee3184e04e downloaded and sha1-verified against
+  REFERENCES.md, committed with roms/LICENSES.md; m9.sh checks /tmp/opencode/fresh/target/debug/gb-cli
+  (not the local target/) and greps ci.yml for the outcome runs (cpu_instrs, instr_timing,
+  reference-dmg, --info); m4.sh judges its capture: top 72 rows vs reference-dmg.png through
+  lookgate (strict X==Y); m8.sh judges with lookshape (160x144 frame + shape >=64 rows).
+  Red/green seen: lookgate 23040/23040 rc0, 1-cell mutation 23038 rc1, all-blocks 55.8% rc1,
+  blank capture look rc1; lookshape green on tall shapes, red on small/no/wrong-size frames and
+  on stubs; test_lookgate 8 OK, test_lookshape 6 OK (red on stubs first), test_png 7 OK;
+  `./checks/fetch-test-roms.sh --check` → "all 14 files present and sha1-verified"; m1 rc1
+  "no Cargo.toml"; m4/m8 rc1 "gb-cli does not build"; increment check → checks-ready; verify.sh green.
+- Dead end: the Libbet gif (REFERENCES.md) cannot be a pixel reference — `openloop look`'s
+  lit/unlit compare returned 0% even for a capture encoded from its own floor frame 579 and
+  45-60% for title/all-blocks, so no threshold separates right from wrong there; gif row and
+  gif2png.py removed, m8 judges structurally instead.

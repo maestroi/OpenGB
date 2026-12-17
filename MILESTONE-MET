@@ -1,4 +1,6 @@
-$ for f in checks/m?.sh; do test -x "$f" || exit 1; done && test "$(ls checks/m?.sh | wc -l)" = 9 && echo checks-ready
+for f in checks/m?.sh; do test -x "$f" || exit 1; done && test "$(ls checks/m?.sh | wc -l)" = 9 && echo checks-ready
 checks-ready
-$ ./verify.sh
+./verify.sh
 verify.sh: no Cargo.toml yet — nothing to check.
+python3 checks/test_lookgate.py && python3 checks/test_lookshape.py
+Ran 8 tests OK; Ran 6 tests OK
