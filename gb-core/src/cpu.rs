@@ -404,13 +404,11 @@ impl CpuState {
                 16
             }
             0xD9 => {
-                // RETI: pops the flags the interrupt service pushed (they sit
-                // below the pushed PC) and re-enables interrupts (Pan Docs:
-                // "same as ei immediately followed by ret").
-                let f = self.pop8(m);
+                // RETI: Pan Docs "IME": "same as ei immediately followed by
+                // ret" — pop the PC the interrupt's call-like service pushed
+                // (PC only; flags were never saved) and re-enable interrupts.
                 let v = self.pop16(m);
                 self.pc = v;
-                self.f = f;
                 self.ime = true;
                 self.ei_pending = false;
                 16
@@ -573,10 +571,11 @@ impl CpuState {
                 4
             }
             0xF8 => {
-                // LD HL,SP+r8: signed offset; H/C from the low-byte add.
+                // LD HL,SP+r8: HL gets SP + signed(r8); SP itself is NOT
+                // touched; flags from the low-byte add (add_sp).
                 let r8 = self.fetch8(m);
-                self.sp = (self.sp as i32).wrapping_add(r8 as i8 as i32) as u16;
-                let (_, fl) = alu::add8(self.sp as u8, r8);
+                let (hl, fl) = alu::add_sp(self.sp, r8);
+                self.set_pair(2, hl);
                 self.set_f(false, false, fl & 0x20 != 0, fl & 0x10 != 0);
                 12
             }
@@ -647,8 +646,8 @@ impl CpuState {
                 if (op >> 3) != 6 {
                     self.set_f(r == 0, false, false, c);
                 } else {
-                    // SWAP: Z set, N/H reset, C unaffected.
-                    self.set_f(r == 0, false, false, self.cf());
+                    // SWAP: Z set, N/H/C all reset (Pan Docs "CB prefix").
+                    self.set_f(r == 0, false, false, false);
                 }
                 hl_cycles
             }

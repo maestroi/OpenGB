@@ -9,13 +9,14 @@ pub fn add8(a: u8, b: u8) -> (u8, u8) {
     (r, (h as u8) << 5 | (c as u8) << 4)
 }
 
-/// ADC A,B with carry-in.
+/// ADC A,B with carry-in. C = a+b overflow OR the wrapped sum plus C-in
+/// passing $FF (both, never just one).
 pub fn adc8(a: u8, b: u8, cin: bool) -> (u8, u8) {
-    let (s, _t) = a.overflowing_add(b);
+    let (s, ov) = a.overflowing_add(b);
     let sum = s as u16 + cin as u16;
     let r = sum as u8;
-    let h = (a & 0xF) as u16 + (b & 0xF) as u16 + cin as u16 > 0xF;
-    let c = sum > 0xFF;
+    let h = ((a & 0xF) as u16) + ((b & 0xF) as u16) + cin as u16 > 0xF;
+    let c = ov || sum > 0xFF;
     (r, (h as u8) << 5 | (c as u8) << 4)
 }
 
@@ -27,10 +28,13 @@ pub fn sub8(a: u8, b: u8) -> (u8, u8) {
     (r, 0x40 | (h as u8) << 5 | (c as u8) << 4)
 }
 
-/// SBC A,B with borrow-in.
+/// SBC A,B with borrow-in: A - B - C, borrow-in included in both borrows
+/// (B+C can reach $100, so the u8 add would overflow in debug builds).
 pub fn sbc8(a: u8, b: u8, bin: bool) -> (u8, u8) {
-    let b = b + bin as u8;
-    sub8(a, b)
+    let r = a.wrapping_sub(b).wrapping_sub(bin as u8);
+    let h = ((a & 0xF) as u16) < ((b & 0xF) as u16) + bin as u16;
+    let c = (a as u16) < (b as u16) + bin as u16;
+    (r, 0x40 | (h as u8) << 5 | (c as u8) << 4)
 }
 
 /// CP A,B: like SUB but Z = (A == B) — set even when A is nonzero.
@@ -76,13 +80,19 @@ pub fn add_hl(hl: u16, v: u16) -> (u16, u8) {
     (s as u16, (h as u8) << 5 | (c as u8) << 4)
 }
 
-/// ADD SP,r8 (signed): Z=0, N=0, H/C from bit 3 / bit 7 of the low bytes.
+/// ADD SP,r8 (signed): the offset sign-extends into the 16-bit add; Z=0,
+/// N=0, H/C from bit 3 / bit 7 of the low-byte add (r8's bits enter as an
+/// unsigned byte — the upper byte never feeds the flags).
 pub fn add_sp(sp: u16, r8: u8) -> (u16, u8) {
-    let lo = sp as u8;
-    let hi = sp >> 8;
-    let (lo2, f) = add8(lo, r8);
-    let hi2 = hi.wrapping_add(((lo as u16 + r8 as u16) > 0xFF) as u16);
-    (hi2 << 8 | lo2 as u16, f)
+    let ext = if r8 & 0x80 != 0 {
+        (r8 as u16) | 0xFF00
+    } else {
+        r8 as u16
+    };
+    let s = sp.wrapping_add(ext);
+    let h = (sp & 0xF) + (r8 & 0xF) as u16 > 0xF;
+    let c = (sp as u8) as u16 + r8 as u16 > 0xFF;
+    (s, (h as u8) << 5 | (c as u8) << 4)
 }
 
 /// DAA: hardware semantics — verified against Blargg's 01-special CRC (all

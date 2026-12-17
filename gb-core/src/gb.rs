@@ -72,19 +72,20 @@ impl Gb {
         }
     }
 
-    /// CPU for `cycles`: EI delay, interrupt service (which also wakes a
-    /// halted CPU), then execution.
+    /// CPU for `cycles`: interrupt service (which also wakes a halted CPU),
+    /// then execution. EI's delay (Pan Docs, "EI"): IME turns on only after
+    /// the instruction that follows EI completes — so an interrupt pending
+    /// right after EI waits one instruction (the EI+HALT quirk falls out:
+    /// HALT completes, IME turns on, the pending interrupt wakes it).
+    /// A halted CPU wakes on any IF&IE request even with IME off (the halt
+    /// bug, Pan Docs "HALT"): it resumes without running the ISR.
     fn run_cpu(&mut self, mut left: u32) {
         while left > 0 {
-            if self.cpu.ei_pending {
-                self.cpu.ime = true;
-                self.cpu.ei_pending = false;
-            }
-            if self.cpu.ime {
-                let pending = self.mmu.io_get(0x0F) & self.mmu.ie_value() & 0x1F;
-                if pending != 0 {
-                    self.cpu.halted = false; // an interrupt wakes HALT
-                    self.service_interrupt(pending);
+            let req = self.mmu.io_get(0x0F) & self.mmu.ie_value() & 0x1F;
+            if req != 0 {
+                self.cpu.halted = false; // an interrupt request wakes HALT
+                if self.cpu.ime {
+                    self.service_interrupt(req);
                     left = left.saturating_sub(20);
                     continue;
                 }
@@ -94,13 +95,19 @@ impl Gb {
                 continue;
             }
             let t = self.cpu.exec_one(&mut self.mmu);
+            if self.cpu.ei_pending {
+                self.cpu.ime = true;
+                self.cpu.ei_pending = false;
+            }
             left = left.saturating_sub(t.max(1));
         }
     }
 
     /// Highest-priority pending interrupt wins: vblank, lcd, timer, serial,
-    /// joypad → vectors $40/$48/$50/$58/$60. Hardware pushes PC then F before
-    /// jumping; IF bit cleared, IME off.
+    /// joypad → vectors $40/$48/$50/$58/$60. Pan Docs "Interrupt handling":
+    /// "a regular call, exactly like what would be performed by a call
+    /// <address>" — the PC is pushed (PC only; flags are NOT saved) and IF's
+    /// bit is cleared, IME off.
     fn service_interrupt(&mut self, pending: u8) {
         let bit = (0..5u8)
             .find(|&i| pending & (1 << i) != 0)
@@ -109,7 +116,6 @@ impl Gb {
         self.cpu.halted = false;
         self.cpu.ime = false;
         self.cpu.push16(&mut self.mmu, self.cpu.pc);
-        self.cpu.push8(&mut self.mmu, self.cpu.f);
         self.cpu.pc = 0x40 + bit as u16 * 8;
     }
 

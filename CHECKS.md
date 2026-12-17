@@ -65,3 +65,10 @@ exists (see PLAN.md). The two below run today and can fail:
   skips when the ROM is absent). Seen red pre-M5a ("unknown flag --serial",
   exit 1), then with the flag wired but the CPU broken (empty output, then the
   ROM's own "Failed #6" from the DAA test — both genuine failures).
+- **individual-all** (M5b): `cargo test -p gb-cli --test individual` — all 11
+  Blargg individual CPU ROMs must print their own "Passed" over serial at the
+  default headless frames (one test per ROM; skips when a ROM is absent, so
+  run `./checks/fetch-test-roms.sh` first). Seen red pre-M5b: 7 of 11 failed
+  (02/03/04/07/09/10/11 — empty output, "Failed", or an alu.rs ADD overflow
+  panic), and each fix was verified against the gameboy-doctor reference
+  trace before the ROM passed.

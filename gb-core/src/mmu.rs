@@ -19,6 +19,13 @@ pub const BTN_LEFT: u8 = 1 << 5;
 pub const BTN_UP: u8 = 1 << 6;
 pub const BTN_DOWN: u8 = 1 << 7;
 
+/// DIV runs at 1/16384 Hz: one tick per 256 CPU cycles.
+/// Timer (Pan Docs "Timers"): TAC ($FF07) bit 2 enables; the low bits pick
+/// the TIMA increment rate — 4096/262144/65536/16384 Hz = one increment per
+/// 1024/16/64/256 CPU cycles. On overflow TIMA reloads TMA and IF bit 2 is
+/// requested.
+const TIMER_PERIODS: [u32; 4] = [1024, 16, 64, 256];
+
 pub struct Mmu {
     rom: Vec<u8>,
     vram: [u8; 0x2000],
@@ -28,8 +35,19 @@ pub struct Mmu {
     oam: [u8; 0xA0],
     ie: u8,
     div_acc: u32,
+    tima_acc: u32,
     buttons: u8,
     serial_out: Vec<u8>, // link-cable bytes sent since the last take
+    // MBC1 (Pan Docs "MBC1"): 5-bit ROM bank register ($0000–$3FFF, 0→1),
+    // 2-bit upper register ($4000–$5FFF, only for >512KiB ROMs), banking
+    // mode ($6000–$7FFF), RAM gate (writes with $0A low nibble). The test
+    // ROMs are ≤64KiB no-RAM MBC1, so the low region stays bank 0 and the
+    // mode/hi registers have no observable effect.
+    mbc1: bool,
+    rom_bank: u8,
+    rom_bank_hi: u8,
+    mode1: bool,
+    ram_on: bool,
 }
 
 impl Mmu {
@@ -52,21 +70,50 @@ impl Mmu {
             oam: [0; 0xA0],
             ie: 0x00,
             div_acc: 0,
+            tima_acc: 0,
             buttons: 0,
             serial_out: Vec::new(),
+            mbc1: cart.kind() == crate::cartridge::CartKind::Mbc1,
+            rom_bank: 1, // power-on state reads bank 1 at $4000–$7FFF
+            rom_bank_hi: 0,
+            mode1: false,
+            ram_on: false,
+        }
+    }
+
+    /// MBC1 banked ROM read: $0000–$3FFF is bank 0, $4000–$7FFF is the 5-bit
+    /// bank register with the 0→1 translation (Pan Docs "MBC1"). Out-of-range
+    /// banks mirror the ROM.
+    fn read_rom(&self, addr: u16) -> u8 {
+        if !self.mbc1 {
+            let i = if self.rom.len() >= 0x8000 {
+                addr as usize
+            } else {
+                (addr & 0x3FFF) as usize // 32KB cart mirrors
+            };
+            return *self.rom.get(i).unwrap_or(&0);
+        }
+        let bank = if addr < 0x4000 {
+            0
+        } else {
+            let b = self.rom_bank & 0x1F;
+            if b == 0 {
+                1
+            } else {
+                b as usize
+            }
+        };
+        let off = bank * 0x4000 + (addr & 0x3FFF) as usize;
+        if self.rom.is_empty() {
+            0
+        } else {
+            self.rom[off % self.rom.len()]
         }
     }
 
     pub fn read(&self, addr: u16) -> u8 {
         match addr {
-            0x0000..=0x7FFF => {
-                let i = if self.rom.len() >= 0x8000 {
-                    addr as usize
-                } else {
-                    (addr & 0x3FFF) as usize // 32KB cart mirrors
-                };
-                *self.rom.get(i).unwrap_or(&0)
-            }
+            0x0000..=0x7FFF => self.read_rom(addr),
             0x8000..=0x9FFF => self.vram[(addr - 0x8000) as usize],
             0xA000..=0xBFFF => OPEN_BUS, // no cart RAM on the M3a carts
             0xC000..=0xFDFF => self.wram[(addr & 0x1FFF) as usize],
@@ -122,7 +169,21 @@ impl Mmu {
 
     pub fn write(&mut self, addr: u16, v: u8) {
         match addr {
-            0x0000..=0x7FFF => {} // ROM (MBC control ignored until M5)
+            0x0000..=0x7FFF => {
+                // MBC1 control registers (Pan Docs "MBC1"); ROM writes are
+                // otherwise ignored.
+                if self.mbc1 {
+                    match addr {
+                        0x0000..=0x1FFF => {
+                            self.ram_on = (v & 0x0F) == 0x0A;
+                            self.rom_bank = v & 0x1F;
+                        }
+                        0x2000..=0x3FFF => self.rom_bank = v & 0x1F,
+                        0x4000..=0x5FFF => self.rom_bank_hi = v & 3,
+                        _ => self.mode1 = v & 1 != 0,
+                    }
+                }
+            }
             0x8000..=0x9FFF => self.vram[(addr - 0x8000) as usize] = v,
             0xA000..=0xBFFF => {} // no cart RAM
             0xC000..=0xFDFF => self.wram[(addr & 0x1FFF) as usize] = v,
@@ -160,6 +221,20 @@ impl Mmu {
         while self.div_acc >= 256 {
             self.div_acc -= 256;
             self.io[0x04] = self.io[0x04].wrapping_add(1);
+        }
+        if self.io[0x07] & 0x04 != 0 {
+            let period = TIMER_PERIODS[(self.io[0x07] & 3) as usize];
+            self.tima_acc += cycles;
+            while self.tima_acc >= period {
+                self.tima_acc -= period;
+                let t = self.io[0x05].wrapping_add(1);
+                if t == 0 {
+                    self.io[0x0F] |= 0x04; // timer interrupt request
+                    self.io[0x05] = self.io[0x06]; // reload TMA
+                } else {
+                    self.io[0x05] = t;
+                }
+            }
         }
     }
 

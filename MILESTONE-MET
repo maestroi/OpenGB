@@ -1,4 +1,5 @@
-M5a: Blargg's 01-special prints "Passed" over the emulated serial link cable.
-Command: ./checks/fetch-test-roms.sh && cargo run -q -p gb-cli -- --headless --serial test-roms/cpu_instrs/individual/01-special.gb | grep -q Passed
-Output: "test-roms: fetched and sha1-verified into test-roms/" then grep -q Passed exit 0; the serial stream is "01-special\n\n\nPassed\n" (the ROM's own string).
-Also green: ./verify.sh → "verify.sh: all checks passed."; cargo test --workspace (22 suites, 0 failed); cargo test -p gb-cli --test serial → 1 passed.
+M5b — all 11 individual CPU tests print `Passed` (check: ./checks/fetch-test-roms.sh && for f in test-roms/cpu_instrs/individual/*.gb; do cargo run -q -p gb-cli -- --headless --serial "$f" | grep -q Passed || exit 1; done && echo all-11-individuals-passed)
+
+Real output: "test-roms: fetched and sha1-verified into test-roms/" then "all-11-individuals-passed", rc=0.
+cargo test -p gb-cli --test individual → "test result: ok. 11 passed; 0 failed" (seen red pre-fix: 7 failed).
+./verify.sh → "verify.sh: all checks passed."; ./checks/m3.sh → "identical / m3: ok" (no PPU regression).

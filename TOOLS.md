@@ -31,3 +31,4 @@
     git-ignored folder — never commit them (GOAL.md constraint).
   - No boot ROM: start from the post-boot DMG register state (GOAL.md "Facts").
   - Terminal UI needs 160×73 minimum; headless flags exist for checks.
+- `tools/trace` (standalone cargo crate with its own `[workspace]`, debug aid): runs a ROM through gb-core's modules and prints Gameboy Doctor lines (LY forced $90; reference log order — the line is logged before the interrupt check, and an ISR's first instruction is not logged). Build: `cargo build --manifest-path tools/trace/Cargo.toml --release`; run: `tools/trace/target/release/trace ROM [max_instrs] [frames]`; compare with `openloop firstdiff OURS REF`.

@@ -70,8 +70,10 @@ fn main() {
     let mut headless = false;
     let mut info = false;
     let mut serial = false;
-    let mut frames: u32 = 256; // Blargg's test ROMs need >1 frame (01-special
-                               // ~160); the M5a check command passes no --frames.
+    let mut frames: u32 = 2048; // Blargg's individual test ROMs run long
+                                // (1024 finishes 10 of 11 — 11-op a,(hl)
+                                // needs more; the M5b check command passes
+                                // no --frames).
     let mut screenshot: Option<String> = None;
     let mut rom: Option<String> = None;
     let mut i = 0;
