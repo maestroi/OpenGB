@@ -60,7 +60,7 @@
   fs=sorted(glob.glob('.github/workflows/*.yml')); assert fs, 'no workflows';
   [yaml.safe_load(open(f)) for f in fs]; print('parsed:', fs)" && grep -qE 'v\*|tags'
   .github/workflows/release.yml && echo pipeline-ok)
-- [ ] M2 Info mode reads cartridges: `--info ROM` prints the title ($0134–$0143, $00-padded,
+- [x] M2 Info mode reads cartridges: `--info ROM` prints the title ($0134–$0143, $00-padded,
   $0143 colour-flag case), the type by name, ROM/RAM sizes and header-checksum validity for
   dmg-acid2, cpu_instrs and libbet; a missing file, a file too small to be a cartridge, or an
   unsupported type each print one line and exit 1, never panic (check: ./checks/m2.sh)
