@@ -60,3 +60,44 @@
   no CI addition here (GOAL's outcome runs need M3/M5/M6, which don't exist yet; ci.yml's
   build/test/clippy/fmt already runs the new tests via cargo test).
 - [qa] QA-PASS M3a (wire whole stack end to end) — claims match real output. | ./verify.sh → "verify.sh: all checks passed." rc0; cargo test --workspace: cartridge 6, stack 5, cli 3 passed, 0 failed (clippy -D warnings, fmt green). | Item check `cargo run -q -p gb-cli -- --headless --frames 3 --screenshot /tmp/opencode/m3a.png roms/dmg-acid2.gb && test -s …` → rc0; Pillow: dims (160,144) L; checks/png.py → "blank" (allowed at M3a, PPU is an LY stub per commit/DIRECTION). | GOAL error paths exercised with the real binary: missing file, 3-byte truncation ("TooSmall"), synthetic type-$05 ("Unsupported(5)"), no ROM, unknown flag, directory → each one line on stderr, rc1, no panic; post-boot regs (A=$01 F=$B0…PC=$0100, IF=$E1 IE=$00) match stack.rs test; working tree clean. | ACCEPTANCE: M1 met; M2 (--info) and M3 (reference compare) not met — not claimed by this increment; M4–M9 untouched, as the ladder intends. No TUI/timing changes this increment, so no play/flicker scenarios apply.
+- [devops] done: CI + release pipeline + release plumbing. ci.yml (push + PR) now runs
+  ./verify.sh with a cargo build cache (registry/git/target keyed on Cargo.lock, restore-keys
+  per os) — the four cargo steps it replaces are exactly verify.sh's, all green locally.
+  release.yml added: on a pushed v* tag it (1) checks the tag against the root Cargo.toml
+  version, (2) builds --release -p gb-cli (linux x86_64), (3) extracts the CHANGELOG.md
+  "## <version>" section, (4) publishes with gh release create --notes-file (permissions:
+  contents: write). README.md: install from Releases (gb-cli-linux-x86_64) or from source
+  (cargo build --release), headless run + error paths — only flags that exist today
+  (--headless/--frames/--screenshot; no --info/keys/terminal mode yet, M2/M4). CHANGELOG.md
+  created with the 0.1.0 section, heading "## 0.1.0" matching both the release-prep grep and
+  the workflow's awk. Version single-sourced: root Cargo.toml [workspace.package] 0.1.0,
+  members version.workspace = true. actionlint is not installed here, so the YAML check is
+  python3 yaml.safe_load over both workflow files. The gh release create step cannot be run
+  locally (no tag/release — a person's action); its inputs were simulated instead: tag check
+  OK for v0.1.0, v9.9.9 rejected against the manifest, notes extracted non-empty, release
+  binary built (target/release/gb-cli, 625832 bytes).
+- Evidence: ./verify.sh → "verify.sh: all checks passed." rc0 (14 tests: 6 cartridge, 5 stack,
+  3 cli). python yaml → "parsed: ['.github/workflows/ci.yml', '.github/workflows/release.yml']".
+  release-sim: "tag check OK: TAG=v0.1.0 VERSION=0.1.0", "negative control OK: v9.9.9 would be
+  rejected (manifest says v0.1.0)", release build "Finished `release` profile [optimized] in
+  2.40s", awk notes = the full ## 0.1.0 section. Fresh clone per README, real output:
+      clone dir: /tmp/opencode/fresh-clone.9eWD
+      --- README: cargo build --release ---
+         Compiling png v0.17.16
+         Compiling gb-cli v0.1.0 (/tmp/opencode/fresh-clone.9eWD/repo/gb-cli)
+          Finished `release` profile [optimized] target(s) in 2.31s
+      --- README run: gb-cli --headless --frames 60 --screenshot out.png roms/dmg-acid2.gb ---
+      run rc=0
+      -rw-rw-r-- 1 openloop openloop 621 Dec 17 22:34 out.png
+      PNG: (160, 144) L
+      --- README error paths (one line, exit 1) ---
+      gb-cli: cannot read roms/nope.gb: No such file or directory (os error 2)
+      missing rc=1
+      gb-cli: not a supported cartridge (tiny.gb): TooSmall
+      too-small rc=1
+      gb-cli: terminal mode arrives at M4; for now pass --headless
+      no-headless rc=1
+- Suggested tag: v0.1.0 (tag matches the manifest version; the CHANGELOG 0.1.0 section is the
+  release notes). PLAN's ruling "a local build with the manifest's version prints it": gb-cli
+  has no --version flag today and source changes are out of scope for this item — the manifest
+  version prints via the sed/cargo lines above; a --version flag can ride a later CLI item.
