@@ -61,7 +61,7 @@
   arrows=Control Pad, X=A, Z=B, Enter=Start, Backspace=Select; Esc/q quits leaving the terminal as
   found; a terminal under 160×73 prints one line naming the size needed, no broken picture (check:
   ./checks/m4.sh)
-- [ ] [ux] First real use: a tester blind to the author's notes runs the real product like a user —
+- [x] [ux] First real use: a tester blind to the author's notes runs the real product like a user —
   `gb-cli roms/dmg-acid2.gb` in a real terminal at least 160×73, watches the picture run at speed,
   presses the keys, quits with Esc and q, tries a too-small terminal — and judges the experience a
   person expects from a terminal Game Boy, not only the milestone, then reports what is off (the
