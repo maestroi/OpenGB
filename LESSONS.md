@@ -1,29 +1,28 @@
 # LESSONS.md — playbook (concrete only; per-increment history stays in NOTES.md)
 
 ## Where things live
-- Cargo workspace `gb-core` + `gb-cli`; root `Cargo.toml` `[workspace.package]` single-sources the version, members use `version.workspace = true`. CHANGELOG.md `## <ver>` is the release-notes section.
+- Cargo workspace `gb-core` + `gb-cli`; root `Cargo.toml` `[workspace.package]` single-sources the version, members use `version.workspace = true`. CHANGELOG.md `## <ver>` is the release-notes section; TRY-IT.md lists the GOAL outcomes as reproducible steps; CHECKS.md indexes the gates.
 - `gb-core/src/`: `cartridge.rs` (header: title $0134–$0143 incl. $0143 colour flag, type, sizes, $014D checksum), `cpu.rs` + `cpu/alu.rs` + `cpu/shifts.rs`, `mmu.rs` (map + DMG I/O; IF is $FF0F, IE is $FFFF; $FF44 reads $90 only in log mode), `ppu.rs` (LY tracking, render at line end, STAT mask `0b1111_1000`), `gb.rs` (post-boot state, 70224 cycles/frame, per-instruction DIV/TIMA tick, 4-cycle halt-wake re-loop; Observer log: line logged BEFORE the interrupt check, ISR's first instruction never logged, nothing while halted).
-- `gb-cli/src/`: `main.rs` (hand-rolled arg parse: --info/--headless/--frames/--screenshot/--serial/--log/--help/--version; no args → `no ROM given — run \`gb-cli --help\` for usage`; `die()` = one line `gb-cli: msg` on stderr, exit 1), `term.rs` (terminal UI), `lib.rs`.
-- Tests: `gb-core/tests/*` (cartridge honors `GB_TEST_ROM=<file>`; `log_doctor.rs` implements doctor's compare rules: 73-char case-insensitive, INITIAL_STATE line 1, reference-exhausted = SUCCESS, stops at the reference's end), `gb-cli/tests/*` (cli, info, help, serial, individual, all_in_one, instr_timing, ppu_reference, log_flag, term_mode, term_render).
-- `checks/m1.sh`…`m9.sh`: exit 0 exactly when the ACCEPTANCE milestone is met; none may require a person's tag/release/merge.
-- `checks/fetch-test-roms.sh [--check]`: sha1-verifies/downloads the 14 test files into git-ignored `test-roms/` (TABLE holds percent-encoded URLs — individual ROM names contain spaces/commas). `roms/dmg-acid2.gb` + `roms/libbet.gb` are committed with `roms/LICENSES.md`; Blargg ROMs are never committed.
-- `checks/png.py`: `png.py F` → blank/notblank WxH; `png.py shades F`; `png.py cmp A B` → identical/DIFF n. `checks/lookgate.py` (strict X==Y gate on `openloop look` output), `checks/lookshape.py` (structural gate; m8 uses 64 rows). Each has a `test_*.py`.
-- `tools/trace`: separate cargo project dumping CPU instruction logs to diff against gameboy-doctor reference logs (clone in `test-roms/gameboy-doctor`).
-- `.github/workflows/ci.yml` runs fetch-test-roms.sh and clones gameboy-doctor before `./verify.sh` (cargo cache keyed on Cargo.lock); `release.yml` on v* tags builds and publishes the CHANGELOG section. actionlint not installed — parse with `python3 -c "import yaml,glob; [yaml.safe_load(open(f)) for f in glob.glob('.github/workflows/*.yml')]"`.
+- `gb-cli/src/`: `main.rs` (hand-rolled arg parse: --info/--headless/--frames/--screenshot/--serial/--log/--help/--version; no args → `no ROM given — run \`gb-cli --help\` for usage`; `die()` = one line `gb-cli: msg` on stderr, exit 1), `term.rs` (half-block terminal UI), `lib.rs`.
+- Tests: `gb-core/tests/*` (cartridge honors `GB_TEST_ROM=<file>`; `log_doctor.rs` implements doctor's compare rules: 73-char case-insensitive, INITIAL_STATE line 1, reference-exhausted = SUCCESS, stops at the reference's end), `gb-cli/tests/*` (cli, info, help, serial, individual, all_in_one, instr_timing, ppu_reference, log_flag, term_mode, term_render, t1_term).
+- `checks/m1.sh`…`m9.sh`: exit 0 exactly when the ACCEPTANCE milestone is met; none may require a person's tag/release/merge. `checks/fetch-test-roms.sh [--check]`: sha1-verifies/downloads the 14 test files into git-ignored `test-roms/` (TABLE holds percent-encoded URLs — individual ROM names contain spaces/commas). `roms/dmg-acid2.gb` + `roms/libbet.gb` are committed with `roms/LICENSES.md`; Blargg ROMs are never committed.
+- `checks/png.py`: `png.py F` → blank/notblank WxH; `png.py shades F`; `png.py cmp A B` → identical/DIFF n. `checks/lookgate.py` (strict X==Y gate on `openloop look` output), `checks/lookshape.py` (structural gate; m8 uses 64 rows). `checks/t1_repro.py` (raw pty → VT-order rebuild → `png.py cmp` vs a same-frame headless screenshot; `T1_REPRO_REF` knob for negative controls). Each has a `test_*.py`.
+- `tools/trace`: standalone cargo project dumping Gameboy-Doctor-line CPU logs; `cargo build --manifest-path tools/trace/Cargo.toml --release` then `tools/trace/target/release/trace ROM [max_instrs] [frames]`; diff against the doctor truth logs (clone in `test-roms/gameboy-doctor`).
+- `.github/workflows/ci.yml` runs fetch-test-roms.sh, clones gameboy-doctor, then `./verify.sh` plus outcomes 1–3/5 (cargo cache keyed on Cargo.lock); `release.yml` on v* tags builds linux x86_64 and publishes the CHANGELOG section. actionlint not installed — parse with `python3 -c "import yaml,glob; [yaml.safe_load(open(f)) for f in glob.glob('.github/workflows/*.yml')]"`.
 - Pan Docs dumps in `.git/openloop-ref/`; `openloop play/look/firstdiff/gate` helpers documented in TOOLS.md.
 
 ## Commands that work
-- Gate: `./verify.sh` → "verify.sh: all checks passed."
+- Gate: `./verify.sh` → "verify.sh: all checks passed."; per-milestone `./checks/mN.sh`; `openloop gate` runs every acceptance check (slow — run it in the background).
 - `cargo test --workspace`; one suite: `cargo test -p gb-cli --test individual`; red probe: `GB_TEST_ROM=/tmp/corrupt.gb cargo test -p gb-core --test cartridge`.
 - Picture: `cargo run -q -p gb-cli -- --headless --frames 600 --screenshot /tmp/opencode/x.png roms/dmg-acid2.gb` then `python3 checks/png.py cmp /tmp/opencode/x.png test-roms/reference-dmg.png` → identical.
 - ROM ground truth: `./checks/fetch-test-roms.sh && cargo run -q -p gb-cli -- --headless --serial test-roms/cpu_instrs/individual/01-special.gb | grep -q Passed`; result strings via `strings` are ground truth (cpu_instrs ends "Passed all tests", individuals/instr_timing end "Passed"); gameboy-doctor: `gameboy-doctor LOG cpu_instrs N` (truth logs in-repo).
-- CLI smoke: `cargo run -q -p gb-cli -- --info roms/dmg-acid2.gb` (title/type/size/checksum), `--help` (usage), `--version` → "gb-cli 0.1.0" (= root Cargo.toml).
+- CLI smoke: `cargo run -q -p gb-cli -- --info roms/dmg-acid2.gb` (title/type/size/checksum), `--help` (usage), `--version` → "gb-cli 0.1.0" (= root Cargo.toml); terminal picture check: `python3 checks/t1_repro.py`.
 - CPU debug: diff `tools/trace` output against the reference log, first divergence with `openloop firstdiff A B`.
-- Terminal UI: `openloop play [--size 160x80] -- CMD ... < SCRIPT` per TOOLS.md; never hand-rolled tmux/sleep loops.
+- Terminal UI: `openloop play [--size 160x80] [--pace 0] -- CMD ... < SCRIPT` per TOOLS.md; never hand-rolled tmux/sleep loops.
 - Evidence: `$(git rev-parse --git-dir)/openloop-evidence/<check>.png` / `.txt`, overwritten each run, never numbered copies.
 
 ## Conventions
-- TDD: red first for a real reason (wrong value, not a compile error); a test passing before the implementation is not red.
+- TDD: red first for a real reason (wrong value, not a compile error); a test passing before the implementation is not red. If the behavior already exists, the gate's own rc1→rc0 is the proof — no passing-first test ships.
 - `gb-core` stays pure: no I/O, no `unsafe` — m1.sh greps the literal word in gb-core/src, so doc comments must avoid it too.
 - Error paths: one line on stderr, exit 1, never panic (GOAL "Done means").
 - "File exists" / "exit 0" / "non-blank" are weak: compare against outside ground truth (reference-dmg.png, a ROM's own "Passed"); a golden recorded from your own output only freezes bugs.
@@ -35,8 +34,9 @@
 ## Mistakes and dead ends
 - png 0.17.16 is Encoder/Writer (`write_header` → `write_image_data` → `finish`), not PngEncoder/write_image.
 - cargo 1.100's unused_dependencies lint: a declared-but-unused dependency fails the gate.
-- `openloop look` exits 0 even when pixels disagree — gate on lookgate's parsed numbers, never on look's exit code.
+- `openloop look` exits 0 even when pixels disagree — gate on lookgate's parsed numbers, never on look's exit code. It also refuses text-only captures (no ▀▄█ glyphs, e.g. libbet's copyright screen) — use `python3 checks/t1_repro.py`'s exact compare there.
 - tmux capture trims trailing spaces: pad every line to 160 cells with NBSPs or row decode drifts (one run read 148×142, 89.4%).
+- Terminal rows must count VISIBLE cells, not `chars()` — counting SGR escapes as cells left rows short and smeared their tails (T1); every cell carries its own SGR colours and the status line an explicit black-on-white SGR.
 - reference-dmg.png is 2-bit grayscale: corruption that doesn't cross the white boundary is invisible to lit/unlit — flip white→black for negative controls. Compare only the top 72 rows to it (status line is extra).
 - Libbet's gif cannot be a pixel reference (look returned 0% even against its own frame); m8 judges structurally with lookshape.
 - dmg-acid2 rewrites LCDC/WX/SCX per line via LYC interrupts: render each scanline at the line's END, not from one frame state.
@@ -48,6 +48,7 @@
 - Full-budget `--log` runs write ~1.8 GB per ROM (~24M lines) — log-compare tests must stop at the reference's end, not the frame default.
 - `target/release/gb-cli` can be a stale pre-feature artifact while target/debug/cargo-run is current — rebuild per README before trusting a release binary.
 - Fresh-clone checks (m9.sh) must run `/tmp/opencode/fresh/target/debug/gb-cli` and grep ci.yml for the outcome runs (cpu_instrs, instr_timing, reference-dmg, --info) — checking local target/ gives false results.
-- openloop `wait` is case-sensitive: wait for the cart title exactly (`wait LIBBET`, not `Libbet`).
+- openloop `wait` is case-sensitive: wait for the cart title exactly (`wait LIBBET`, not `Libbet`). Reaching play from the copyright screen needs settle-polling, not a fixed sleep (boot self-advances ~7 s; Start is processed on a game frame); t1_repro's settle count varies with load (175–930 observed) — its compare is self-consistent per run.
 - m8's reset combo (A+B+Select+Start) needs `openloop play --pace 0`: at the default 100 ms pace the four keypresses space past the 250 ms hold window and never register as a combo.
-- libbet d-pad taps in the first seconds after Start were observed dead (attribution unverified: game intro lock vs a tap race); m8.sh's +3 s roll passes — reproduce before chasing an "emulator d-pad bug".
+- libbet's "dead d-pad after Start" is the GAME, not the emulator: each floor is seeded `rand() ^ nmis` (vblank at Start), so Up is a legal move only on some random floors — BTN_UP delivery was proven (invalid-move rejection, not a tap race). Don't chase an emulator bug; `m8: Up did not move the marble` is a known probabilistic gate result — re-run before filing.
+- Leaked processes from old sessions (python3/trace/gb-cli at 90%+ CPU, loadavg ~4) shift Start frames and make timing gates flaky; check load before blaming the emulator, and only kill processes you started.
