@@ -1,6 +1,7 @@
 //! cpu.rs — LR35902 (Smach CPU) state and instruction execution. Cycle
-//! counts follow the standard tables; exact timing is pinned later by M6's
-//! instr_timing over serial. ALU/shift helpers live in alu.rs / shifts.rs.
+//! counts follow Blargg's instr_timing verified table (the ROM's own
+//! op_times/op_times_taken/cb_op_times, ×4 T-states); M6 pins them.
+//! ALU/shift helpers live in alu.rs / shifts.rs.
 
 mod alu;
 mod shifts;
@@ -254,11 +255,17 @@ impl CpuState {
                 m.write(self.bc(), v);
                 8
             }
-            0x06 | 0x0E | 0x16 | 0x1E | 0x26 | 0x2E | 0x36 | 0x3E => {
+            0x06 | 0x0E | 0x16 | 0x1E | 0x26 | 0x2E | 0x3E => {
                 let i = (op >> 3) & 7;
                 let v = self.fetch8(m);
                 self.set_r(m, i, v);
                 8
+            }
+            0x36 => {
+                // LD (HL),n: the memory write makes it 12 (Blargg's table)
+                let v = self.fetch8(m);
+                self.set_r(m, 6, v);
+                12
             }
             0x0A => {
                 let v = m.read(self.bc());
@@ -379,10 +386,16 @@ impl CpuState {
             }
             0x40..=0x75 | 0x77..=0x7F => {
                 // 01 rrr sss: rrr (bits 3–5) = destination, sss (bits 0–2) = source.
+                // A (HL) operand on either side costs 4 more cycles (Blargg's
+                // table: LD [HL],r and LD r,[HL] = 8).
                 let dst = (op >> 3) & 7;
                 let src = self.get_r(m, op & 7);
                 self.set_r(m, dst, src);
-                4
+                if dst == 6 || (op & 7) == 6 {
+                    8
+                } else {
+                    4
+                }
             }
             0x76 => {
                 self.halted = true;
@@ -522,16 +535,18 @@ impl CpuState {
                 16
             }
             0xE0 => {
+                // LDH (a8),A: 12 (Blargg's table: 3 M-cycles)
                 let n = self.fetch8(m);
                 let v = self.a;
                 m.write(0xFF00 | n as u16, v);
-                16
+                12
             }
             0xF0 => {
+                // LDH A,(a8): 12 (Blargg's table: 3 M-cycles)
                 let n = self.fetch8(m);
                 let v = m.read(0xFF00 | n as u16);
                 self.a = v;
-                16
+                12
             }
             0xE2 => {
                 let v = self.a;
@@ -626,7 +641,8 @@ impl CpuState {
     fn exec_cb(&mut self, m: &mut Mmu) -> u32 {
         let op = self.fetch8(m);
         let i = op & 7;
-        let hl_cycles = if i == 6 { 15 } else { 8 };
+        // (HL) forms: rotates/RES/SET = 16 (4 M-cycles, Blargg's table)
+        let hl_cycles = if i == 6 { 16 } else { 8 };
         match op >> 3 {
             0..=7 => {
                 // 0 RLC, 1 RRC, 2 RL, 3 RR, 4 SLA, 5 SRA, 6 SWAP, 7 SRL

@@ -79,3 +79,11 @@ exists (see PLAN.md). The two below run today and can fail:
   tests` (string present in the ROM per `strings`; skips when the ROM is
   absent). Seen red on the pre-fix 2048-frame default: "missing the ROM's
   '10:ok' marker" — output stops mid test 10.
+- **instr-timing** (M6): `cargo test -p gb-cli --test instr_timing` — the real
+  binary runs Blargg's `instr_timing.gb` headless at the default frames and the
+  ROM's own `Passed` must be the exact last line (skips when the ROM is absent;
+  run `./checks/fetch-test-roms.sh` first). Seen red pre-fix: the ROM's
+  "Failed #255" (init_timer's overflow window missed — the timer ticked up to
+  455 cycles ahead of the CPU per scanline chunk, and cycle counts were
+  inflated: LDH 16 vs the table's 12, LD (HL),n 8 vs 12, (HL)-operand LD 4 vs
+  8, CB (HL) 15 vs 16).

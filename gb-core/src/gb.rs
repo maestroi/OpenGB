@@ -58,15 +58,18 @@ impl Gb {
         self.mmu.take_serial()
     }
 
-    /// Consume `cycles`: hardware runs (DIV, PPU/LY), CPU executes, pending
+    /// Consume `cycles`: hardware runs (PPU/LY), CPU executes, pending
     /// interrupts fire when IME is on. CPU and PPU advance together one
     /// scanline at a time, so writes between lines land on the next line.
+    /// DIV/TIMA tick per executed instruction (inside `run_cpu`), never per
+    /// chunk: Blargg's instr_timing calibrates against a timer overflow a
+    /// ~32-cycle window after a TIMA write, so an increment may not land
+    /// before the CPU cycles that caused it have run.
     pub fn step(&mut self, cycles: u32) {
         let mut left = cycles;
         while left > 0 {
             let chunk = (crate::ppu::CYCLES_PER_LINE - self.ppu.line_cycles()).min(left);
             self.ppu.step(&mut self.mmu, chunk);
-            self.mmu.tick(chunk);
             self.run_cpu(chunk);
             left -= chunk;
         }
@@ -86,15 +89,18 @@ impl Gb {
                 self.cpu.halted = false; // an interrupt request wakes HALT
                 if self.cpu.ime {
                     self.service_interrupt(req);
+                    self.mmu.tick(20); // service consumes 20 cycles
                     left = left.saturating_sub(20);
                     continue;
                 }
             }
             if self.cpu.halted {
+                self.mmu.tick(4); // the timer keeps ticking while halted
                 left = left.saturating_sub(4);
                 continue;
             }
             let t = self.cpu.exec_one(&mut self.mmu);
+            self.mmu.tick(t); // DIV/TIMA advance exactly what this instruction used
             if self.cpu.ei_pending {
                 self.cpu.ime = true;
                 self.cpu.ei_pending = false;

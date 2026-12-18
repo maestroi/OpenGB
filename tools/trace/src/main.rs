@@ -47,7 +47,9 @@ fn main() {
             let chunk = (CYCLES_PER_LINE - ppu.line_cycles()).min(left);
             ppu.step(&mut mmu, chunk);
             mmu.io_set(0x44, 0x90); // log mode: LY reads $90
-            mmu.tick(chunk);
+            // DIV/TIMA tick per instruction inside the run_cpu mirror below
+            // (mirrors gb.rs: an increment may not precede the CPU cycles
+            // that caused it).
             // run_cpu, traced (mirrors gb.rs; the reference logs the line for
             // the about-to-execute PC, then checks interrupts — an interrupted
             // instruction still gets its line; no lines while halted)
@@ -82,21 +84,25 @@ fn main() {
                         cpu.push16(&mut mmu, cpu.pc);
                         cpu.pc = 0x40 + bit as u16 * 8;
                         skip_log = true;
+                        mmu.tick(20); // service consumes 20 cycles
                         l = l.saturating_sub(20);
                         continue;
                     }
                     if was_halted {
                         // woke with IME off: re-loop so the next instruction
                         // is logged before it runs
+                        mmu.tick(4); // the timer keeps ticking while halted
                         l = l.saturating_sub(4);
                         continue;
                     }
                 }
                 if cpu.halted {
+                    mmu.tick(4); // the timer keeps ticking while halted
                     l = l.saturating_sub(4);
                     continue;
                 }
                 let t = cpu.exec_one(&mut mmu);
+                mmu.tick(t); // DIV/TIMA advance exactly what this instruction used
                 if cpu.ei_pending {
                     cpu.ime = true;
                     cpu.ei_pending = false;

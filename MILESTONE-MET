@@ -1,6 +1,6 @@
-M5 — all-in-one cpu_instrs.gb prints all 11 `NN:ok` and ends `Passed all tests` (check: ./checks/m5.sh)
+M6 — instr_timing.gb reports the ROM's own `Passed` over serial (check: ./checks/m6.sh)
 
-Real output: `./checks/m5.sh` → "m5: ok" rc=0 (84s; .git/openloop-evidence/m5.txt).
-`cargo test -p gb-cli --test all_in_one` → "test result: ok. 1 passed" — seen red on the old 2048-frame default ("missing the ROM's '10:ok' marker").
-`./verify.sh` → "verify.sh: all checks passed."
-Fix: default headless frames 2048→4096 (all-in-one needs >3072: stops at "10" @2048, "11" @3072, passes @3584); m5.sh counts `NN:ok` occurrences, not lines (all 11 on one line).
+Real output: `./checks/m6.sh` → "m6: ok" rc=0 (evidence .git/openloop-evidence/m6.txt);
+`cargo test -p gb-cli --test instr_timing` → "test result: ok. 1 passed" — seen red pre-fix (ROM's "Failed #255").
+Fix: DIV/TIMA now tick per executed instruction (gb.rs run_cpu; a per-scanline-chunk tick ran up to 455 cycles ahead of the CPU and init_timer's ~32-cycle overflow window missed), and cycle counts pinned to Blargg's table: LDH 16→12, LD (HL),n 8→12, (HL)-operand LD 4→8, CB (HL) rot/RES/SET 15→16.
+`./verify.sh` → "verify.sh: all checks passed."; gameboy-doctor refs for cpu_instrs 02/03 still byte-identical (tools/trace).
