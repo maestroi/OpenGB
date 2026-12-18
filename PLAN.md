@@ -37,16 +37,6 @@
 
 ## Items
 
-- [x] M7 Logs match Gameboy Doctor: for every individual ROM, `--log` output is identical to
-  `gameboy-doctor LOGFILE cpu_instrs N` (`openloop firstdiff` shows no difference);
-  gameboy-doctor is cloned and built into git-ignored `test-roms/` (check: ./checks/m7.sh)
-- [x] M8a Libbet boots to its start screens in the terminal — the copyright screen, then the
-  title/instructions screen ("Libbet and the Magic Floor v0.08 … Direction: Roll … Start: play";
-  v0.08 has no fancy title screen per its release notes; both seen in headless frames 300/600) —
-  and not a white screen (check: printf 'wait LIBBET\nkey Escape\nended\n' | openloop play
-  --size 160x80 -- cargo run -q -p gb-cli -- roms/libbet.gb && cargo test -q -p gb-core --test
-  libbet_title) — openloop's wait is case-sensitive and the on-screen title is tile graphics, so
-  the literal is LIBBET (the status line); the rendered content is pinned by libbet_title
 - [x] M8 Libbet plays in terminal (MVP) — rework the MVP gate as a whole (the area already took
   several fixes: M8a's STAT mask, then this rung's literal/pace/roll-key fixes, and attempt 1 was
   rejected because its new libbet_play test passed on the pre-change code): module checks/m8.sh
