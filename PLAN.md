@@ -37,14 +37,6 @@
 
 ## Items
 
-- [x] M6 Timing test passes: TIMA/TMA/TAC, and `instr_timing.gb` reports that it passed over
-  serial (exact text looked up by running it) (check: ./checks/m6.sh)
-- [x] M7a `--log FILE` writes Gameboy Doctor lines: one per executed instruction, before it runs,
-  `A:.. F:.. B:.. C:.. D:.. E:.. H:.. L:.. SP:.. PC:.. PCMEM:..,..,..,..`, and LY reads $90 in log
-  mode only (check: cargo run -q -p gb-cli -- --headless --log /tmp/opencode/m7a.log
-  roms/dmg-acid2.gb && head -1 /tmp/opencode/m7a.log | grep -qE '^A:[0-9A-F]{2} F:[0-9A-F]{2}
-  B:[0-9A-F]{2} C:[0-9A-F]{2} D:[0-9A-F]{2} E:[0-9A-F]{2} H:[0-9A-F]{2} L:[0-9A-F]{2}
-  SP:[0-9A-F]{4} PC:[0-9A-F]{4} PCMEM:[0-9A-F]{2},[0-9A-F]{2},[0-9A-F]{2},[0-9A-F]{2}')
 - [x] M7 Logs match Gameboy Doctor: for every individual ROM, `--log` output is identical to
   `gameboy-doctor LOGFILE cpu_instrs N` (`openloop firstdiff` shows no difference);
   gameboy-doctor is cloned and built into git-ignored `test-roms/` (check: ./checks/m7.sh)

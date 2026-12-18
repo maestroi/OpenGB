@@ -68,3 +68,14 @@
   the serial protocol (char to SB $FF01, then $81 to SC $FF02) — prints each test's number and
   `ok` and ends reporting all passed (exact last line looked up by running it) (check:
   ./checks/m5.sh)
+
+## Items
+
+- [x] M6 Timing test passes: TIMA/TMA/TAC, and `instr_timing.gb` reports that it passed over
+  serial (exact text looked up by running it) (check: ./checks/m6.sh)
+- [x] M7a `--log FILE` writes Gameboy Doctor lines: one per executed instruction, before it runs,
+  `A:.. F:.. B:.. C:.. D:.. E:.. H:.. L:.. SP:.. PC:.. PCMEM:..,..,..,..`, and LY reads $90 in log
+  mode only (check: cargo run -q -p gb-cli -- --headless --log /tmp/opencode/m7a.log
+  roms/dmg-acid2.gb && head -1 /tmp/opencode/m7a.log | grep -qE '^A:[0-9A-F]{2} F:[0-9A-F]{2}
+  B:[0-9A-F]{2} C:[0-9A-F]{2} D:[0-9A-F]{2} E:[0-9A-F]{2} H:[0-9A-F]{2} L:[0-9A-F]{2}
+  SP:[0-9A-F]{4} PC:[0-9A-F]{4} PCMEM:[0-9A-F]{2},[0-9A-F]{2},[0-9A-F]{2},[0-9A-F]{2}')
