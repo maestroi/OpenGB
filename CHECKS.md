@@ -214,3 +214,14 @@ exists (see PLAN.md). The two below run today and can fail:
   "250x110 … diff 2241 px / 180x80 … diff 1390 px / 100x40 … diff 436 px";
   green after: "3 passed". `python3 checks/t1_repro_sizes.py` stays green
   under the new rule in the same increment ("ok — all 4 sizes").
+- **tmux-fallback** (M4/M8 regression): `cargo test -p gb-cli --test tmux_fallback`
+  — with TMUX set (the env tmux puts in every pane process) and tmux's own DA1
+  answer (`ESC[?1;2;4c`, level 4, captured from a real tmux 3.4 pane) injected
+  on the tty, the binary must keep the half-block picture + status line and send
+  no graphics rung (no DCS sixel, no kitty frame, no File= image) — the pane's
+  text-only readers (capture-pane, scrollback) are blind to the rungs, which is
+  what blanked the six play-based gates; seen red on the pre-fix binary ("the
+  tmux pane took the sixel rung (DCS sixel data): the picture is blank to
+  capture-pane"); green after: "1 passed". The rungs stay for terminals that
+  speak them directly: `--test gfx_alt` (3 passed) and `--test kitty_graphics`
+  (1 passed) on raw ptys without TMUX.

@@ -36,6 +36,17 @@ NOTES.md [t3] for history.
 - A plain pty (nothing answered) keeps term.rs's half-block path: gfx_alt's
   `plain_pty_keeps_the_half_block_path` asserts half-block glyphs and no APC
   `a=T` / DCS sixel / `File=` output; `checks/t1_repro_sizes.py` stays green.
+- tmux keeps the half-block path too (done-gate regression, verified): tmux 3.4
+  answers DA1 with `ESC[?1;2;4c` (sixel level 4 — captured from a real pane),
+  so the sixel rung triggered, but the pane's contents are text-only —
+  `capture-pane` (and `openloop play`, which runs the program in a tmux session,
+  `TMUX` set) is blind to every graphics rung and the six play-based gates (m4,
+  m8, M8a, T1, T2, M10) saw blank screens. `detect()` now returns None with
+  `TMUX` set without probing; GOAL.md's authoritative picture is the half-block
+  drawing. Verified: `cargo test -p gb-cli --test tmux_fallback` (red pre-fix:
+  "the tmux pane took the sixel rung"; green after), and the gates judge the
+  picture again. The rungs stay for direct terminals: gfx_alt (3 passed),
+  kitty_graphics (1 passed) on raw ptys without TMUX.
 - verified: the T1 re-check gate `checks/t1_ux.py` (landed commit e6b6d14 from
   the attempt patch after 3 dropped commits) is green: `python3
   checks/t1_ux.py` → "t1-ux: ok — launch, first frame, keys with pauses, clean
