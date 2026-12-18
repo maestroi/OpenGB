@@ -16,7 +16,9 @@
 //!    reply `Capabilities=<codes>`; FILE (the OSC 1337 `File=` inline-image
 //!    protocol) is code `F`. Frames go out as base64 PNGs (`iterm_frame`).
 //!
-//! Terminals that answer none keep term.rs's half-block path untouched.
+//! Terminals that answer none keep term.rs's half-block path untouched, and
+//! neither does tmux (a multiplexer whose pane contents are text-only): with
+//! TMUX set, detect() returns None without probing.
 
 use std::fs::File;
 use std::io::{self, Read, Write};
@@ -48,6 +50,17 @@ const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 /// documented probe and CSI 14t with a nonzero size; None when it does not
 /// speak any of the three protocols — the half-block path stays.
 pub fn detect() -> Option<Backend> {
+    // tmux is a multiplexer, not a terminal: its pane answers DA1 with a
+    // sixel level code (tmux 3.4's own answer: ESC[?1;2;4c) and tmux can
+    // render sixel, but the pane's contents — capture-pane, scrollback,
+    // logs — are text only, so a graphics rung here is invisible to every
+    // reader of the pane. GOAL.md's picture is the half-block drawing, so
+    // inside tmux (TMUX set — tmux sets it in every process of a pane) the
+    // half-block path stays; the rungs remain for terminals that speak them
+    // directly.
+    if std::env::var_os("TMUX").is_some() {
+        return None;
+    }
     let mut tty = open_tty()?;
     // The documented kitty probe: query action a=q, then DA1.
     let _ = tty.write_all(b"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[c");
