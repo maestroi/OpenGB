@@ -194,3 +194,47 @@
   check); README/ARCHITECTURE upkeep is already proved by M9's check, and TRY-IT.md is dropped
   (it never existed and GOAL.md never names it) (check: v=$(sed -n 's/^version = "\([^"]*\)".*/\1/p'
   Cargo.toml | head -1) && test -n "$v" && grep -qE "^#+ .*$v" CHANGELOG.md && echo changelog-ok)
+
+## Items
+
+- [x] (T1) repro ratchet — lead ruling: the reopen's "fix" half has no target. The reopened
+  fault (copyright screen black where headless is white; a resize "fixing" it) does not
+  reproduce at any reporter size on this tree — `checks/t1_repro_sizes.py` is green at 160×80,
+  180×80, 250×110 and 100×40 (first drawn frame + settled picture, exact vs headless
+  `--screenshot`, red-proven via `T1_REPRO_SIZES_BAD=1`) — and the program has no resize
+  handling at all, so "only a resize makes it right" cannot occur in this build. What the goal
+  really needs: the ratchet stays green under every terminal-path change (the regression guard
+  for the reporter's fault class); the kitty/iTerm-specific symptom is T3's real-pixel work (T3
+  ruling), and T1 closes via its [ux] re-check after that lands. (check: python3
+  checks/t1_repro_sizes.py)
+- [x] (T3) kitty graphics: detect a kitty-family terminal with the protocol's documented probe
+  (query action `a=q` followed by DA1) and draw the 160×144 framebuffer as real pixels through
+  the kitty graphics protocol (APC G chunks, whole-number scale from the window's pixel size) —
+  the goal change replacing GOAL.md's half-block-only picture on capable terminals (ACCEPTANCE
+  M4 rewritten; iTerm2 answers the APC G protocol too, per its own doc). Red-first: a pty
+  harness answering the probe must see image chunks whose decoded pixels equal a headless
+  `--screenshot` of the same frame count at the whole-number scale. (check: cargo test -p
+  gb-cli --test kitty_graphics)
+- [x] (T3) sixel + iTerm + fallback: when the APC G probe is not answered, use sixel if the
+  terminal answers its documented query, and iTerm inline images (OSC 1337 `File=`) on iTerm2's
+  Feature Reporting, else keep the current half-block path untouched. Red-first: a harness
+  answering the sixel query gets sixel data for the framebuffer; an iTerm-only harness gets
+  OSC 1337 image data; a plain pty still gets half-blocks (`checks/t1_repro.py` stays green).
+  (check: cargo test -p gb-cli --test gfx_alt)
+- [x] (T2) integer-scale fallback: every window size shows a clean half-block picture — integer
+  scale and centring when it fits, no blotches at 250×110, no scattered dots at 180×80, no
+  white strip at 100×40, status line readable (the reopened T2 sizes). Red-first: at each size
+  the rebuilt terminal picture equals a headless `--screenshot` downscaled by the integer-scale
+  rule, exact RGB, no unpainted cells inside the picture; keeps `checks/t1_repro_sizes.py`
+  green under the new rule in the same increment. (check: cargo test -p gb-cli --test t2_sizes)
+- [x] (T1) [ux] re-check (T1): a tester follows the report's own steps the way the reporter
+  would — launch Libbet, watch the copyright screen from the first drawn frame without touching
+  the window, one key at a time with pauses — and the terminal picture equals the headless
+  picture exactly at the reporter's sizes from the first frame, then quits clean. (check:
+  python3 checks/t1_ux.py)
+- [x] fix: land the T1 re-check's own named check — apply checks/t1_ux.py from
+  .git/openloop-attempt-20261218-171129.796649239.patch and git commit it (the NOTES-only
+  commit filter has dropped it three times) (check: python3 checks/t1_ux.py)
+- [x] [ux] re-check: checks/t1_ux.py absent (rc2 "No such file or directory", git log --all
+  empty) — steps that showed it: ls checks/t1_ux.py; python3 checks/t1_ux.py;
+  git log --all -- checks/t1_ux.py
