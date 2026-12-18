@@ -61,7 +61,7 @@
   roms/dmg-acid2.gb && head -1 /tmp/opencode/m7a.log | grep -qE '^A:[0-9A-F]{2} F:[0-9A-F]{2}
   B:[0-9A-F]{2} C:[0-9A-F]{2} D:[0-9A-F]{2} E:[0-9A-F]{2} H:[0-9A-F]{2} L:[0-9A-F]{2}
   SP:[0-9A-F]{4} PC:[0-9A-F]{4} PCMEM:[0-9A-F]{2},[0-9A-F]{2},[0-9A-F]{2},[0-9A-F]{2}')
-- [ ] M7 Logs match Gameboy Doctor: for every individual ROM, `--log` output is identical to
+- [x] M7 Logs match Gameboy Doctor: for every individual ROM, `--log` output is identical to
   `gameboy-doctor LOGFILE cpu_instrs N` (`openloop firstdiff` shows no difference);
   gameboy-doctor is cloned and built into git-ignored `test-roms/` (check: ./checks/m7.sh)
 - [ ] M8a Libbet boots to its title screen in the terminal (check: printf 'wait Libbet\nkey
