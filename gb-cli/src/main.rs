@@ -38,31 +38,38 @@ fn print_info(cart: &Cartridge) {
     );
 }
 
-/// M4 terminal mode (GOAL.md "How a person uses it"): a terminal under
-/// 160×73 gets one line naming the size it needs (exit 0 — checks/m4.sh
-/// drives exactly that case); otherwise the game runs until Esc/q, leaving
-/// the terminal as it was.
+/// M4 terminal mode + T2 scale-to-fit (goal change: the ticket outranks
+/// GOAL's one-line "needs 160x73" message): every terminal that can draw at
+/// least one picture row plus the status row scales the picture to fit,
+/// keeping the Game Boy's shape (1:1 at ≥160×73); only a terminal with no
+/// drawable layout (no size, or under 1×2) gets one line (exit 0 —
+/// checks/m4.sh's small-terminal gate drives the scaled path through
+/// `openloop play ... ended`).
 fn run_terminal(cart: &Cartridge) {
     match crossterm::terminal::size() {
-        Ok((cols, rows)) if cols >= term::MIN_COLS && rows >= term::MIN_ROWS => {}
+        Ok((cols, rows)) if cols >= 1 && rows >= 2 => {
+            // The size can come from a terminfo fallback with no terminal
+            // behind it (piped stdio); only a real terminal answers /dev/tty.
+            if std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open("/dev/tty")
+                .is_ok()
+            {
+                term::run(cart, cols, rows)
+                    .unwrap_or_else(|e| die(&format!("terminal failed: {e}")));
+            }
+            too_small(None);
+        }
         Ok((cols, rows)) => too_small(Some(format!("{cols}x{rows}"))),
         Err(_) => too_small(None),
     }
-    term::run(cart).unwrap_or_else(|e| die(&format!("terminal failed: {e}")));
 }
 
 fn too_small(have: Option<String>) -> ! {
     match have {
-        Some(h) => println!(
-            "gb-cli: terminal too small: needs {}x{}, got {h}",
-            term::MIN_COLS,
-            term::MIN_ROWS
-        ),
-        None => println!(
-            "gb-cli: terminal too small: needs {}x{} (terminal size unknown)",
-            term::MIN_COLS,
-            term::MIN_ROWS
-        ),
+        Some(h) => println!("gb-cli: terminal too small: needs 1x2, got {h}"),
+        None => println!("gb-cli: terminal size unknown — run gb-cli in a terminal"),
     }
     process::exit(0);
 }

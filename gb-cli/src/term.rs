@@ -1,14 +1,18 @@
-//! term.rs — the terminal frontend (M4): raw mode, the 160×144 picture drawn
-//! with half-block characters (two Game Boy rows per terminal row), a status
-//! line with the cartridge title and the keys, and the key map (arrows =
-//! Control Pad, X = A, Z = B, Enter = Start, Backspace = Select; Esc or q
-//! quits). GOAL.md "How a person uses it".
+//! term.rs — the terminal frontend (M4 + T2): raw mode, the picture drawn
+//! with half-block characters (two Game Boy rows per terminal row), scaled to
+//! fit the terminal window keeping the Game Boy's shape (1:1 at ≥160×73 —
+//! T2's goal change replaces the old one-line "needs 160×73" refusal), a
+//! status line with the cartridge title and the keys, and the key map
+//! (arrows = Control Pad, X = A, Z = B, Enter = Start, Backspace = Select;
+//! Esc or q quits). GOAL.md "How a person uses it", as rewritten by TICKETS T2.
 //!
 //! Drawing rule: a terminal cell covers two GB rows; its character lights the
 //! halves that are not white — ▀ top, ▄ bottom, █ both, a space when both are
 //! white — so the lit/unlit picture survives a colour-stripped capture (that
 //! is exactly how `openloop look` decodes terminal captures); the fg/bg
-//! truecolors carry the four greys for the eye.
+//! truecolors carry the four greys for the eye. When scaled, each cell covers
+//! a block of source pixels and shows the darkest of them (a half is lit iff
+//! any of its source pixels is lit).
 
 use std::fmt::Write as _;
 use std::io::{self, Stdout, Write};
@@ -23,10 +27,66 @@ use gb_core::cartridge::Cartridge;
 use gb_core::gb::{Gb, CYCLES_PER_FRAME};
 use gb_core::mmu::{BTN_A, BTN_B, BTN_DOWN, BTN_LEFT, BTN_RIGHT, BTN_SELECT, BTN_START, BTN_UP};
 
-/// GOAL.md: the screen needs a terminal of at least 160 columns by 73 rows
-/// (72 picture rows + 1 status row); smaller gets a one-line message.
-pub const MIN_COLS: u16 = 160;
-pub const MIN_ROWS: u16 = 73;
+/// Scale-to-fit layout (T2): the picture scales to the terminal window
+/// keeping the Game Boy's 160×144 shape — 1:1 at ≥160×73, smaller terminals
+/// shrink it (80×40 → an 80×72 GB-pixel picture in 80×36 cells). The status
+/// line takes one row below the picture; the picture is centred horizontally.
+pub struct Layout {
+    pub pic_cols: usize, // picture width in GB pixels (= terminal cells)
+    pub pic_rows: usize, // picture height in terminal rows (2 GB rows each)
+    pub off_x: usize,    // leading margin cells
+}
+
+/// The layout for a cols×rows terminal: scale = min(cols/160, (rows-1)/72),
+/// floored to whole cells. None only when nothing drawable remains (no column
+/// or no picture row + status row); a 1×2 terminal still draws (a clamped
+/// 1-cell picture), so no usable size is refused.
+pub fn layout(cols: u16, rows: u16) -> Option<Layout> {
+    if cols < 1 || rows < 2 {
+        return None;
+    }
+    let (cols, avail) = (cols as u64, rows as u64 - 1);
+    // width-limited when cols/160 <= (rows-1)/72, i.e. cols*72 <= avail*160
+    let (num, den) = if cols * 72 <= avail * 160 {
+        (cols, 160u64)
+    } else {
+        (avail, 72u64)
+    };
+    let pic_cols = (160 * num / den).max(1) as usize;
+    let pic_rows = (72 * num / den).max(1) as usize;
+    let off_x = (cols - pic_cols as u64) as usize / 2;
+    Some(Layout {
+        pic_cols,
+        pic_rows,
+        off_x,
+    })
+}
+
+/// The 160×144 framebuffer resampled to pic_cols × 2·pic_rows: every output
+/// pixel is the darkest (max shade index) of its source block — lit/unlit is
+/// preserved (a block is lit iff any of its pixels is lit) and the shade
+/// shown is the darkest present. At 1:1 the mapping is the identity.
+fn scale(frame: &[u8], l: &Layout) -> Vec<u8> {
+    let pw = l.pic_cols;
+    let ph = 2 * l.pic_rows;
+    let mut out = vec![0u8; pw * ph];
+    for y in 0..ph {
+        let y0 = (y * 144 / ph).min(143);
+        let y1 = (((y + 1) * 144).div_ceil(ph).max(y0 + 1)).min(144);
+        for x in 0..pw {
+            let x0 = (x * 160 / pw).min(159);
+            let x1 = (((x + 1) * 160).div_ceil(pw).max(x0 + 1)).min(160);
+            let mut m = 0u8;
+            for yy in y0..y1 {
+                for xx in x0..x1 {
+                    m = m.max(frame[yy * 160 + xx]);
+                }
+            }
+            out[y * pw + x] = m;
+        }
+    }
+    out
+}
 
 /// GOAL.md grey shades for colors 0–3 (lightest to darkest), as RGB.
 pub const SHADES: [(u8, u8, u8); 4] = [(255, 255, 255), (170, 170, 170), (85, 85, 85), (0, 0, 0)];
@@ -59,53 +119,60 @@ pub fn half_block_chars(frame: &[u8]) -> Vec<char> {
     out
 }
 
-/// One full frame of terminal output: cursor home, the 72 picture rows with
-/// their truecolors, then the status line. No clear-screen: callers redraw in
-/// place, every frame (a per-frame clear would flicker). Every cell — lit or
-/// not — carries the colours its glyph must paint, emitted whenever they
-/// differ from what we last emitted: the terminal's SGR state persists across
-/// frames, so a cell that emits nothing inherits the previous cell's colours
-/// (an unlit cell paints its bg — a white cell inheriting a dark bg is T1's
-/// black bar). Every line is padded to exactly 160 cells with NBSPs: tmux's
-/// capture trims trailing ASCII spaces, which would shrink the decoded frame
-/// below 160 columns and drop an all-white last row; NBSPs are invisible and
-/// decode as unlit, exactly like the spaces they replace. The padding counts
-/// visible cells, not chars — escape sequences are not cells (counting them
-/// left rows short of 160 cells, so their tails kept the previous frame's
-/// content: T1's smeared text).
-pub fn screen_text(frame: &[u8], title: &str) -> String {
-    let chars = half_block_chars(frame);
-    let mut lines: Vec<String> = Vec::with_capacity(PICTURE_ROWS + 1);
+/// One full frame of terminal output for a cols×rows window: cursor home, the
+/// scaled picture rows with their truecolors, then the status line. No
+/// clear-screen: callers redraw in place, every frame (a per-frame clear would
+/// flicker). Every cell — lit or not — carries the colours its glyph must
+/// paint, emitted whenever they differ from what we last emitted: the
+/// terminal's SGR state persists across frames, so a cell that emits nothing
+/// inherits the previous cell's colours (an unlit cell paints its bg — a white
+/// cell inheriting a dark bg is T1's black bar). Every line is padded to
+/// exactly `cols` visible cells with NBSPs: tmux's capture trims trailing
+/// ASCII spaces, which would shrink the decoded frame below the window width
+/// and drop an all-white last row; NBSPs are invisible and decode as unlit,
+/// exactly like the spaces they replace. The padding counts visible cells, not
+/// chars — escape sequences are not cells (counting them left rows short, so
+/// their tails kept the previous frame's content: T1's smeared text).
+pub fn screen_text_sized(frame: &[u8], title: &str, cols: u16, rows: u16) -> Option<String> {
+    let l = layout(cols, rows)?;
+    let scaled = scale(frame, &l);
+    let pw = l.pic_cols;
+    let mut lines: Vec<String> = Vec::with_capacity(l.pic_rows + 1);
     let mut fg: Option<(u8, u8, u8)> = None;
     let mut bg: Option<(u8, u8, u8)> = None;
-    for y in 0..PICTURE_ROWS {
-        let mut row = String::with_capacity(W * 4);
-        for x in 0..W {
-            let top = frame[2 * y * W + x];
-            let bot = frame[(2 * y + 1) * W + x];
-            let c = chars[y * W + x];
+    for y in 0..l.pic_rows {
+        let mut row = String::with_capacity(cols as usize * 4);
+        // The centring margin: unlit cells (a space paints only its bg).
+        for _ in 0..l.off_x {
+            let cf = fg.unwrap_or(SHADES[0]);
+            push_cell(&mut row, &mut fg, &mut bg, ' ', cf, SHADES[0]);
+        }
+        for x in 0..pw {
+            let top = scaled[2 * y * pw + x];
+            let bot = scaled[(2 * y + 1) * pw + x];
             // fg = the colour the glyph paints, bg = the half the glyph
             // leaves to the background (a space paints only its bg).
+            let c = match (top != 0, bot != 0) {
+                (false, false) => ' ',
+                (true, false) => '▀',
+                (false, true) => '▄',
+                (true, true) => '█',
+            };
             let (cf, cb) = match c {
                 ' ' => (fg.unwrap_or(SHADES[0]), SHADES[0]),
                 '▀' => (SHADES[(top & 3) as usize], SHADES[(bot & 3) as usize]),
                 '▄' => (SHADES[(bot & 3) as usize], SHADES[(top & 3) as usize]),
                 _ => (SHADES[(top & 3) as usize], SHADES[(bot & 3) as usize]),
             };
-            if fg != Some(cf) {
-                let _ = write!(row, "\x1b[38;2;{};{};{}m", cf.0, cf.1, cf.2);
-                fg = Some(cf);
-            }
-            if bg != Some(cb) {
-                let _ = write!(row, "\x1b[48;2;{};{};{}m", cb.0, cb.1, cb.2);
-                bg = Some(cb);
-            }
-            row.push(c);
+            push_cell(&mut row, &mut fg, &mut bg, c, cf, cb);
         }
         pad_row(&mut row);
+        for _ in (l.off_x + pw)..cols as usize {
+            row.push('\u{a0}');
+        }
         lines.push(row);
     }
-    let mut s = String::with_capacity(W * (PICTURE_ROWS + 2) * 6);
+    let mut s = String::with_capacity(cols as usize * (l.pic_rows + 2) * 6);
     s.push_str("\x1b[H");
     // The status line on an explicit readable black-on-white — never the
     // picture's last colours (T1's garbled status).
@@ -119,16 +186,45 @@ pub fn screen_text(frame: &[u8], title: &str) -> String {
         s.push_str(line);
     }
     s.push_str("\r\n");
-    let mut status =
-        format!("{title}  arrows: d-pad  X: A  Z: B  Enter: Start  Backspace: Select  Esc/q: quit");
+    // The status holds exactly `cols` visible cells: truncated to the window
+    // width (it never wraps), no escapes in it, so chars() counts cells.
+    let mut status: String =
+        format!("{title}  arrows: d-pad  X: A  Z: B  Enter: Start  Backspace: Select  Esc/q: quit")
+            .chars()
+            .take(cols as usize)
+            .collect();
     pad_row(&mut status);
-    // The status line holds exactly 160 visible cells too (no escapes in it,
-    // so chars() counts cells): a capture row never shrinks below the frame.
-    for _ in status.chars().count()..W {
+    for _ in status.chars().count()..cols as usize {
         status.push('\u{a0}');
     }
     s.push_str(&status);
-    s
+    Some(s)
+}
+
+/// The 1:1 frame (GOAL.md's 160×73 layout — what ≥160×73 terminals get).
+pub fn screen_text(frame: &[u8], title: &str) -> String {
+    screen_text_sized(frame, title, W as u16, (PICTURE_ROWS + 1) as u16)
+        .expect("160x73 always has a layout")
+}
+
+/// One cell with its fg/bg SGR, emitted on change (see screen_text_sized).
+fn push_cell(
+    row: &mut String,
+    fg: &mut Option<(u8, u8, u8)>,
+    bg: &mut Option<(u8, u8, u8)>,
+    c: char,
+    cf: (u8, u8, u8),
+    cb: (u8, u8, u8),
+) {
+    if *fg != Some(cf) {
+        let _ = write!(row, "\x1b[38;2;{};{};{}m", cf.0, cf.1, cf.2);
+        *fg = Some(cf);
+    }
+    if *bg != Some(cb) {
+        let _ = write!(row, "\x1b[48;2;{};{};{}m", cb.0, cb.1, cb.2);
+        *bg = Some(cb);
+    }
+    row.push(c);
 }
 
 /// Trailing ASCII spaces become NBSPs (tmux's capture trims spaces; NBSPs are
@@ -146,13 +242,15 @@ fn pad_row(row: &mut String) {
 
 /// Run the game in the terminal until Esc or q. The terminal is left as it
 /// was — alternate screen left, raw mode off — even on panic or error.
-pub fn run(cart: &Cartridge) -> io::Result<()> {
+/// cols×rows is the terminal window the picture scales to (T2); main.rs has
+/// already refused sizes with no drawable layout.
+pub fn run(cart: &Cartridge, cols: u16, rows: u16) -> io::Result<()> {
     terminal::enable_raw_mode()?;
     let mut out = io::stdout();
     queue!(out, EnterAlternateScreen, Clear(ClearType::All), Hide)?;
     out.flush()?;
     let _restore = Restore;
-    play(cart, &mut out)
+    play(cart, &mut out, cols, rows)
 }
 
 /// Puts the terminal back on Drop, so a panic cannot leave it raw.
@@ -167,7 +265,7 @@ impl Drop for Restore {
 
 /// The play loop: input, one Game Boy frame, one redraw, paced at the
 /// console's own 59.73 frames/s (CYCLES_PER_FRAME / 4.194304 MHz).
-fn play(cart: &Cartridge, out: &mut Stdout) -> io::Result<()> {
+fn play(cart: &Cartridge, out: &mut Stdout, cols: u16, rows: u16) -> io::Result<()> {
     let mut gb = Gb::new(cart);
     let title = cart.title().to_string();
     let frame_dur = Duration::from_secs_f64(CYCLES_PER_FRAME as f64 / 4_194_304.0);
@@ -206,8 +304,14 @@ fn play(cart: &Cartridge, out: &mut Stdout) -> io::Result<()> {
         }
         gb.mmu_mut().set_buttons(buttons);
         gb.step(CYCLES_PER_FRAME);
-        out.write_all(screen_text(gb.frame_buffer(), &title).as_bytes())?;
-        out.flush()?;
+        match screen_text_sized(gb.frame_buffer(), &title, cols, rows) {
+            Some(text) => {
+                out.write_all(text.as_bytes())?;
+                out.flush()?;
+            }
+            // main.rs refuses sizes without a layout before the loop starts.
+            None => return Ok(()),
+        }
         let now = Instant::now();
         if next < now {
             next = now; // behind real time: resync instead of drifting
