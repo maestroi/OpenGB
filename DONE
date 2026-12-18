@@ -1,0 +1,26 @@
+# DONE — gb-cli: GOAL met on the loop's recorded greens
+
+Every ground-truth check passes on the loop's latest recorded results: 45/45 pass
+(M8 and M10 "passed with a temporary local release tag" — the tag set the DONE gate
+re-runs them with, per the tags ruling). No check was re-run during this review: a
+passing check is never re-run, and the recorded results stand in for running them.
+Each command below with its key real output (recorded in MILESTONE-MET / NOTES.md /
+the loop's check registry):
+
+- `./verify.sh` → "verify.sh: all checks passed." rc0 (M1: workspace build, tests, clippy -D warnings, fmt; MILESTONE-MET 18:36 and QA 18:48 on the current tree)
+- `openloop gate` over the six play gates (M4, M8a, M8, T1, T2, M10) → "gate: every acceptance check passes" (MILESTONE-MET; QA 18:48 after the tmux-fallback fix 3d7a359 and the m8 roll-gate repair a195c5e that turned the 18:07's 6 reds green)
+- `./checks/m8.sh` → "play: 27 steps passed / lookshape: ok (160x144 frame, 1 shape(s) >= 64 rows) / m8: ok" rc0 (M8 MVP: Libbet boots to its screens, Enter reaches the floor, arrows roll a capture that differs from rest, reset combo, clean quit)
+- `cargo test -p gb-cli --test tmux_fallback` → "1 passed" (recorded "new check tmux-fallback: pass=true" 18:48:59; red pre-fix: "the tmux pane took the sixel rung (DCS sixel data): the picture is blank to capture-pane")
+- GOAL 1 CPU: `gb-cli --headless --serial test-roms/cpu_instrs/cpu_instrs.gb | tail -1` → "Passed all tests" with the 11 `NN:ok` markers (registry M5, 1m, pass); the 11 individual ROMs each print "Passed" — `cargo test -p gb-cli --test individual` → "11 passed" (registry M5b, 1m, pass; evidence all-11-individuals-passed.txt)
+- GOAL 1 logs: `./checks/m7.sh` → "m7: ok (11 logs matched gameboy-doctor)" rc0, evidence m7.txt ends "Your logs matched mine for all 7427500 lines"; `cargo test -p gb-core --test log_doctor` → "11 passed; 0 failed" (registry log-doctor, pass)
+- GOAL 2 timing: `gb-cli --headless --serial test-roms/instr_timing/instr_timing.gb` → od shows exactly "instr_timing\n\n\nPassed\n" rc0; `./checks/m6.sh` → "m6: ok"
+- GOAL 3 graphics: `./checks/m3.sh` → "identical / m3: ok" rc0 — 600-frame dmg-acid2 screenshot pixel-identical to test-roms/reference-dmg.png via the independent `checks/png.py cmp`, four shades #000000/#555555/#AAAAAA/#FFFFFF
+- GOAL 5 --info: DMG-ACID2/ROM ONLY/32 KiB, CPU_INSTRS/MBC1/64 KiB, LIBBET/ROM ONLY/32 KiB, all "checksum: ok"; missing file / too small / unsupported type → one line + exit 1, never panic (TRY-IT QA: `--info` ×3 and the three error inputs reproduced exactly)
+- M9 CI/release/README (local proof per the tags ruling — no check requires a person's tag push): `./checks/m9.sh` → "m9: ok" rc0 — workflow YAML parses with its `v*` trigger, a fresh clone builds, the built binary prints the manifest version (`--version` → "gb-cli 0.1.0"), and CI outcomes 1–3/5 ran locally "ok"; README covers install, keys, --info, headless options, cartridge types
+- T1: `python3 checks/t1_ux.py` → "t1-ux: ok — launch, first frame, keys with pauses, clean exit, terminal==headless at all 4 reporter sizes" rc0; `python3 checks/t1_repro_sizes.py` → "t1-repro-sizes: ok — all 4 sizes match their headless references" rc0 (exact VT-order rebuild vs fresh headless screenshots, PIL readback)
+- T2: `cargo test -p gb-cli --test t2_sizes` → "3 passed" (integer-scale picture == headless s-downscale, exact RGB, at 250×110/180×80/100×40; red pre-fix: "diff 2241 / 1390 / 436 px")
+- T3: `cargo test -p gb-cli --test kitty_graphics` → "1 passed" (evidence: "frames=150 / 640x576 image vs headless 4x-upscaled screenshot: diff 0 px"); `cargo test -p gb-cli --test gfx_alt` → "3 passed" (sixel on DA1 level 4, iTerm2 Feature Reporting FILE, plain pty keeps half-block)
+- M10 release play: fresh clone + release build driven by `openloop play` (wait LIBBET, Enter, roll, screen, Escape) → screen changes on roll, `python3 checks/lookshape.py` 64-row shape ok (registry: "plan M10 [ux] Release play: a fresh tester, blind to the author's" — passed with a temporary local release tag)
+
+The DONE gate re-runs `./verify.sh` and every acceptance check (earlier goals'
+included, with the tag set for M8/M10) before the goal counts as met.
