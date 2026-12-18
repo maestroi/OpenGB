@@ -1,3 +1,4 @@
-M9 — CI, release and README (check: ./checks/m9.sh)
-./checks/m9.sh → "m9: ok" rc0 (workflows parse + release v* trigger; ci.yml runs clippy/fmt/fetch-test-roms + outcomes 1–3/5; README covers install/keys/--info/--headless/ROM ONLY/MBC1; fresh clone builds; fresh gb-cli --version prints 0.1.0)
+M10 [ux] Release play (check: openloop gate 'plan M10 [ux] Release play: a fresh tester, blind to the author's')
+/home/openloop/.local/bin/openloop gate 'plan M10 [ux] Release play: a fresh tester, blind to the author's' → "gate: every acceptance check passes" rc0 — ran 7/7 this session (fresh clone builds release; boots to LIBBET status line; Enter → Closet floor; Up rolls the marble so rest≠roll; head -72 → openloop look → lookshape.py 64 ok; Esc quits clean)
 ./verify.sh → "verify.sh: all checks passed." rc0
+note: roll gate is probabilistic by game design (libbet RANDOMIZE_SEED=1 seeds the floor by the vblank counter at Start; NOTES.md [m10-regression]) — 7/7 on this box; leaked prior-session processes load it (loadavg 3.2/4 cores).
