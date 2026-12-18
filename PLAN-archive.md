@@ -171,3 +171,18 @@
   /tmp/opencode/t1u.ref.png -o /tmp/opencode/t1u.look.png > /tmp/opencode/t1u.look.txt 2>&1
   && python3 checks/lookgate.py /tmp/opencode/t1u.look.txt && sed -n '73p'
   /tmp/opencode/t1u.play.txt | grep -q LIBBET)
+
+## Items
+
+- [x] (T2) scale-to-fit terminal picture (goal change — ACCEPTANCE M4 rewritten; the ticket
+  outranks GOAL's small-terminal message): the picture scales to the terminal window keeping
+  the Game Boy's shape (full-size 1:1 at ≥160×73), no "terminal too small" refusal at usable
+  sizes; `checks/m4.sh`'s too-small clause is replaced by a small-terminal gate (80×40 draws
+  a real 80×72 GB-pixel picture — frame line + ≥1 shape, structural per the gif ruling), its
+  full-size strict lookgate vs reference-dmg.png stays unweakened; the CHECKS.md term-mode
+  bullet is rewritten to pin the scaling behaviour. (check: printf 'wait LIBBET\nsleep 2\nscreen
+  /tmp/opencode/t2.txt\nkey Escape\nended\n' | openloop play --size 80x40 --
+  ./target/release/gb-cli roms/libbet.gb && ! head -1 /tmp/opencode/t2.txt | grep -q 'too
+  small' && head -36 /tmp/opencode/t2.txt > /tmp/opencode/t2.game.txt && openloop look
+  /tmp/opencode/t2.game.txt -o /tmp/opencode/t2.png > /tmp/opencode/t2.look.txt 2>&1 && grep
+  -q 'frame 80x72' /tmp/opencode/t2.look.txt && grep -qE '^[[:space:]]+[0-9]+x[0-9]+ #' /tmp/opencode/t2.look.txt)
