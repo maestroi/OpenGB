@@ -86,6 +86,13 @@
   picture exactly at the reporter's sizes from the first frame, then quits clean. (check:
   python3 checks/t1_ux.py)
 
+- [ ] fix: land the T1 re-check's own named check — apply checks/t1_ux.py from
+  .git/openloop-attempt-20261218-171129.796649239.patch and git commit it (the NOTES-only
+  commit filter has dropped it three times) (check: python3 checks/t1_ux.py)
+- [ ] [ux] re-check: checks/t1_ux.py absent (rc2 "No such file or directory", git log --all
+  empty) — steps that showed it: ls checks/t1_ux.py; python3 checks/t1_ux.py;
+  git log --all -- checks/t1_ux.py
+
 - [x] M10 [ux] Release play: a fresh tester, blind to the author's notes, installs the product the
   way the README says and uses it like a first-time person (plays it), and judges whether it is
   what such a person expects — the check drives that install-and-play itself: a fresh clone builds
