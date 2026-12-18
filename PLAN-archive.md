@@ -58,3 +58,13 @@
   `Passed` over serial (if another individual needs fewer instructions, that one — the check is
   "the first individual test passes") (check: ./checks/fetch-test-roms.sh && cargo run -q -p
   gb-cli -- --headless --serial test-roms/cpu_instrs/individual/01-special.gb | grep -q Passed)
+
+## Items
+
+- [x] M5b All 11 individual CPU tests print `Passed` (check: ./checks/fetch-test-roms.sh && for f
+  in test-roms/cpu_instrs/individual/*.gb; do cargo run -q -p gb-cli -- --headless --serial "$f" |
+  grep -q Passed || exit 1; done && echo all-11-individuals-passed)
+- [x] M5 CPU tests pass: `cpu_instrs.gb` — all 11 tests in one ROM, so MBC1 banking, interrupts and
+  the serial protocol (char to SB $FF01, then $81 to SC $FF02) — prints each test's number and
+  `ok` and ends reporting all passed (exact last line looked up by running it) (check:
+  ./checks/m5.sh)

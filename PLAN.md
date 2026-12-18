@@ -37,13 +37,6 @@
 
 ## Items
 
-- [x] M5b All 11 individual CPU tests print `Passed` (check: ./checks/fetch-test-roms.sh && for f
-  in test-roms/cpu_instrs/individual/*.gb; do cargo run -q -p gb-cli -- --headless --serial "$f" |
-  grep -q Passed || exit 1; done && echo all-11-individuals-passed)
-- [x] M5 CPU tests pass: `cpu_instrs.gb` — all 11 tests in one ROM, so MBC1 banking, interrupts and
-  the serial protocol (char to SB $FF01, then $81 to SC $FF02) — prints each test's number and
-  `ok` and ends reporting all passed (exact last line looked up by running it) (check:
-  ./checks/m5.sh)
 - [x] M6 Timing test passes: TIMA/TMA/TAC, and `instr_timing.gb` reports that it passed over
   serial (exact text looked up by running it) (check: ./checks/m6.sh)
 - [x] M7a `--log FILE` writes Gameboy Doctor lines: one per executed instruction, before it runs,
