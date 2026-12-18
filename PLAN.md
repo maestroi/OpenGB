@@ -37,14 +37,6 @@
 
 ## Items
 
-- [x] M3 Headless screenshot matches reference: dmg-acid2's final picture (N per its README) is
-  pixel-identical to `reference-dmg.png`, only shades #FFFFFF/#AAAAAA/#555555/#000000 (check:
-  ./checks/m3.sh)
-- [x] M4 Terminal shows the game: the 160×144 framebuffer drawn with half-block characters (2 GB
-  rows per terminal row) plus a status line with the cartridge title and keys, at ~59.7 frames/s;
-  arrows=Control Pad, X=A, Z=B, Enter=Start, Backspace=Select; Esc/q quits leaving the terminal as
-  found; a terminal under 160×73 prints one line naming the size needed, no broken picture (check:
-  ./checks/m4.sh)
 - [x] [ux] First real use: a tester blind to the author's notes runs the real product like a user —
   `gb-cli roms/dmg-acid2.gb` in a real terminal at least 160×73, watches the picture run at speed,
   presses the keys, quits with Esc and q, tries a too-small terminal — and judges the experience a
