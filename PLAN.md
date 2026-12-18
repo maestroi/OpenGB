@@ -61,7 +61,7 @@
   the serial protocol (char to SB $FF01, then $81 to SC $FF02) — prints each test's number and
   `ok` and ends reporting all passed (exact last line looked up by running it) (check:
   ./checks/m5.sh)
-- [ ] M6 Timing test passes: TIMA/TMA/TAC, and `instr_timing.gb` reports that it passed over
+- [x] M6 Timing test passes: TIMA/TMA/TAC, and `instr_timing.gb` reports that it passed over
   serial (exact text looked up by running it) (check: ./checks/m6.sh)
 - [ ] M7a `--log FILE` writes Gameboy Doctor lines: one per executed instruction, before it runs,
   `A:.. F:.. B:.. C:.. D:.. E:.. H:.. L:.. SP:.. PC:.. PCMEM:..,..,..,..`, and LY reads $90 in log
