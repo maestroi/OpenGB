@@ -62,7 +62,7 @@
   --size 160x80 -- cargo run -q -p gb-cli -- roms/libbet.gb && cargo test -q -p gb-core --test
   libbet_title) — openloop's wait is case-sensitive and the on-screen title is tile graphics, so
   the literal is LIBBET (the status line); the rendered content is pinned by libbet_title
-- [ ] M8 Libbet plays in terminal (MVP) — rework the MVP gate as a whole (the area already took
+- [x] M8 Libbet plays in terminal (MVP) — rework the MVP gate as a whole (the area already took
   several fixes: M8a's STAT mask, then this rung's literal/pace/roll-key fixes, and attempt 1 was
   rejected because its new libbet_play test passed on the pre-change code): module checks/m8.sh
   (+ gb-core/tests/libbet_play.rs as the headless proxy) must have Libbet play end to end —
