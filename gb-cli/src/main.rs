@@ -70,10 +70,13 @@ fn main() {
     let mut headless = false;
     let mut info = false;
     let mut serial = false;
-    let mut frames: u32 = 2048; // Blargg's individual test ROMs run long
-                                // (1024 finishes 10 of 11 — 11-op a,(hl)
-                                // needs more; the M5b check command passes
-                                // no --frames).
+    let mut frames: u32 = 4096; // Blargg's test ROMs run long: individual
+                                // 11-op a,(hl) finishes by 2048 (M5b check
+                                // passes no --frames); the all-in-one
+                                // cpu_instrs.gb needs >3072 (stops at 10 at
+                                // 2048, at 11 at 3072, all 11 + "Passed all
+                                // tests" by 3584; GOAL's `--headless --serial`
+                                // passes no --frames). 4096 = headroom.
     let mut screenshot: Option<String> = None;
     let mut rom: Option<String> = None;
     let mut i = 0;

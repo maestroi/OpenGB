@@ -1,5 +1,6 @@
-M5b — all 11 individual CPU tests print `Passed` (check: ./checks/fetch-test-roms.sh && for f in test-roms/cpu_instrs/individual/*.gb; do cargo run -q -p gb-cli -- --headless --serial "$f" | grep -q Passed || exit 1; done && echo all-11-individuals-passed)
+M5 — all-in-one cpu_instrs.gb prints all 11 `NN:ok` and ends `Passed all tests` (check: ./checks/m5.sh)
 
-Real output: "test-roms: fetched and sha1-verified into test-roms/" then "all-11-individuals-passed", rc=0.
-cargo test -p gb-cli --test individual → "test result: ok. 11 passed; 0 failed" (seen red pre-fix: 7 failed).
-./verify.sh → "verify.sh: all checks passed."; ./checks/m3.sh → "identical / m3: ok" (no PPU regression).
+Real output: `./checks/m5.sh` → "m5: ok" rc=0 (84s; .git/openloop-evidence/m5.txt).
+`cargo test -p gb-cli --test all_in_one` → "test result: ok. 1 passed" — seen red on the old 2048-frame default ("missing the ROM's '10:ok' marker").
+`./verify.sh` → "verify.sh: all checks passed."
+Fix: default headless frames 2048→4096 (all-in-one needs >3072: stops at "10" @2048, "11" @3072, passes @3584); m5.sh counts `NN:ok` occurrences, not lines (all 11 on one line).

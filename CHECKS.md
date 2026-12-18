@@ -72,3 +72,10 @@ exists (see PLAN.md). The two below run today and can fail:
   (02/03/04/07/09/10/11 — empty output, "Failed", or an alu.rs ADD overflow
   panic), and each fix was verified against the gameboy-doctor reference
   trace before the ROM passed.
+- **all-in-one** (M5): `cargo test -p gb-cli --test all_in_one` — the
+  all-in-one `cpu_instrs.gb` (MBC1) at the DEFAULT headless frames (no
+  --frames, GOAL "Success looks like" 1's literal `--headless --serial`)
+  must print all 11 `NN:ok` markers and end with the ROM's own `Passed all
+  tests` (string present in the ROM per `strings`; skips when the ROM is
+  absent). Seen red on the pre-fix 2048-frame default: "missing the ROM's
+  '10:ok' marker" — output stops mid test 10.
