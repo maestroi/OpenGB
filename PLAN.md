@@ -34,9 +34,58 @@
 - UX groups: skeleton M1–M4 gets [ux] #1 (M4 is the first milestone that gives a person something
   to use as intended — a real program playing in the intended frontend); deepening+MVP M5–M8 gets
   [ux] #2 (Libbet plays); the M9/release-prep phase ends in the M10 release play itself.
+- **Ticket ladder (2026-12-18 reopenings + T3, all urgent)**: the reporter reopened T1/T2 and
+  filed T3. T1's red repro+fix goes first — its startup-size/layout root cause feeds the rest —
+  then T3's real-pixel rungs (kitty, then sixel/iTerm/fallback: the goal change that replaces
+  GOAL.md's half-block-only picture on capable terminals; ACCEPTANCE M4 rewritten), then T2's
+  integer-scale fallback cleanup, then T1's [ux] re-check closes the reporter's scenario. The
+  registry's 39 recorded greens only drive 160×80/80×40 ptys and do not cover the reopened
+  symptoms, so the archived `[x]` T1/T2 items are re-verified by red-first repro inside these
+  chains, not trusted.
 
 ## Items
 
+- [ ] (T1) reproduce + fix: the reporter's reopened picture fault — in kitty/iTerm Libbet's
+  copyright screen shows solid black where the headless picture is white (lower half, right of
+  the text) and only a resize makes it right. Reproduce red-first on raw ptys at the sizes the
+  reporter tried (160×80, 180×80, 250×110, 100×40), driving it the way they did (one key at a
+  time with pauses, wait the status line, watch the copyright screen), rebuild the raw stream in
+  true VT order and compare the terminal picture against a headless `--screenshot` reference of
+  the same frame count (exact, independent reader, never our own capture), including the first
+  drawn frame before any resize; record the first divergent cell and the red trace in NOTES,
+  then fix the root cause (open candidates: startup size read before the pty size is set, first
+  layout painted before the size is known, scaled layout leaving uncovered cells). If no size
+  reproduces it, report premise-false for the lead to rule on. (check: python3
+  checks/t1_repro_sizes.py)
+
+- [ ] (T3) kitty graphics: detect a kitty-family terminal with the protocol's documented probe
+  (query action `a=q` followed by DA1) and draw the 160×144 framebuffer as real pixels through
+  the kitty graphics protocol (APC G chunks, whole-number scale from the window's pixel size) —
+  the goal change replacing GOAL.md's half-block-only picture on capable terminals (ACCEPTANCE
+  M4 rewritten; iTerm2 answers the APC G protocol too, per its own doc). Red-first: a pty
+  harness answering the probe must see image chunks whose decoded pixels equal a headless
+  `--screenshot` of the same frame count at the whole-number scale. (check: cargo test -p
+  gb-cli --test kitty_graphics)
+
+- [ ] (T3) sixel + iTerm + fallback: when the APC G probe is not answered, use sixel if the
+  terminal answers its documented query, and iTerm inline images (OSC 1337 `File=`) on iTerm2's
+  Feature Reporting, else keep the current half-block path untouched. Red-first: a harness
+  answering the sixel query gets sixel data for the framebuffer; an iTerm-only harness gets
+  OSC 1337 image data; a plain pty still gets half-blocks (`checks/t1_repro.py` stays green).
+  (check: cargo test -p gb-cli --test gfx_alt)
+
+- [ ] (T2) integer-scale fallback: every window size shows a clean half-block picture — integer
+  scale and centring when it fits, no blotches at 250×110, no scattered dots at 180×80, no
+  white strip at 100×40, status line readable (the reopened T2 sizes). Red-first: at each size
+  the rebuilt terminal picture equals a headless `--screenshot` downscaled by the integer-scale
+  rule, exact RGB, no unpainted cells inside the picture; keeps `checks/t1_repro_sizes.py`
+  green under the new rule in the same increment. (check: cargo test -p gb-cli --test t2_sizes)
+
+- [ ] (T1) [ux] re-check (T1): a tester follows the report's own steps the way the reporter
+  would — launch Libbet, watch the copyright screen from the first drawn frame without touching
+  the window, one key at a time with pauses — and the terminal picture equals the headless
+  picture exactly at the reporter's sizes from the first frame, then quits clean. (check:
+  python3 checks/t1_ux.py)
 
 - [x] M10 [ux] Release play: a fresh tester, blind to the author's notes, installs the product the
   way the README says and uses it like a first-time person (plays it), and judges whether it is
