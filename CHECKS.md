@@ -153,3 +153,15 @@ exists (see PLAN.md). The two below run today and can fail:
   cell: row 0 col 0: terminal #FFFFFF vs headless #000000" rc1), and in
   `cargo test -p gb-cli --test t1_term` while the script was absent
   ("checks/t1_repro.py is absent"); green after: "png.py cmp: identical".
+- **t1-repro-sizes** (T1 reopening): `python3 checks/t1_repro_sizes.py` — the
+  reporter's reopened fault reproduced at the sizes they tried (160×80, 180×80,
+  250×110, 100×40): raw ptys, wait the status line, watch the copyright screen
+  settle, rebuild each raw stream in true VT order and compare the first drawn
+  frame and the settled picture exactly against headless `--screenshot`
+  references of the same frame counts (PIL readback; block-max downscale for
+  the scaled sizes; never our own capture). Seen red on a deliberately
+  corrupted reference (`T1_REPRO_SIZES_BAD=1`: "160x80 first frame: 23040 px
+  differ; first divergent cell: row 0 col 0: terminal #FFFFFF vs headless
+  #000000" rc1); green on the current tree at all four sizes ("t1-repro-sizes:
+  ok — all 4 sizes match their headless references") — the reopened fault does
+  not reproduce on raw ptys; reported premise-false for the lead to rule on.
