@@ -37,6 +37,50 @@
 
 ## Items
 
+- [ ] (T1) reproduce: real terminals (kitty + iTerm, local, no SSH) garble Libbet — black
+  bars across the copyright screen, smeared unreadable tile text, garbled bottom HUD/status
+  during play — while headless `--screenshot` of the same moment is fine, so every existing
+  terminal check is blind to it (the `openloop play` capture strips colour; probe 12:15:
+  capture vs headless f200 = 23040/23040 100%, raw stream SGR set = the reference shades —
+  the artefact is below glyph level). Add `checks/t1_repro.py`: drive a raw pty at 160×80
+  the way the reporter did — one key at a time with pauses (wait the status line, Enter to
+  the floor) — parse the stream in true VT order (SGR before glyph, CUP-tracked), rebuild
+  the 160×144 shade image, compare against the headless `--screenshot` reference with
+  `checks/png.py cmp` (exact values, never our own capture); the check must fail now with
+  T1's symptom (if the rebuild is green, record that in NOTES and reproduce under the
+  reporter's live-display conditions — still against the headless reference); add the
+  CHECKS.md bullet when it is green. (check: python3 checks/t1_repro.py)
+- [ ] (T1) fix: the picture a person sees in a terminal equals the headless picture — no
+  black bars / smeared text on the copyright screen, no garbled HUD/status artefacts during
+  play; root cause per T1a's red trace (open candidates: per-cell colour state/order in the
+  emitted SGR stream that colour-stripping captures cannot see, or the ~24 KB/frame
+  full-screen rewrites tearing a live display at 59.7 fps). (check: python3 checks/t1_repro.py)
+- [ ] (T1) [ux] re-check (T1): a tester follows the report's own steps the way the reporter
+  did — launch Libbet in a real terminal, watch the copyright screen, Enter into play, watch
+  the bottom status/HUD — and confirms the fault is gone; the check drives that flow (one key
+  at a time, with pauses) and judges the copyright capture against the headless reference of
+  the same moment, and requires a readable status line during play. (check: printf
+  'wait LIBBET\nsleep 3\nscreen /tmp/opencode/t1u.title.txt\nkey Enter\nsleep 3\nscreen
+  /tmp/opencode/t1u.play.txt\nkey Escape\nended\n' | openloop play --size 160x80 --
+  ./target/release/gb-cli roms/libbet.gb && ./target/release/gb-cli --headless --frames 200
+  --screenshot /tmp/opencode/t1u.ref.png roms/libbet.gb && head -72 /tmp/opencode/t1u.title.txt
+  > /tmp/opencode/t1u.game.txt && openloop look /tmp/opencode/t1u.game.txt --ref
+  /tmp/opencode/t1u.ref.png -o /tmp/opencode/t1u.look.png > /tmp/opencode/t1u.look.txt 2>&1
+  && python3 checks/lookgate.py /tmp/opencode/t1u.look.txt && sed -n '73p'
+  /tmp/opencode/t1u.play.txt | grep -q LIBBET)
+- [ ] (T2) scale-to-fit terminal picture (goal change — ACCEPTANCE M4 rewritten; the ticket
+  outranks GOAL's small-terminal message): the picture scales to the terminal window keeping
+  the Game Boy's shape (full-size 1:1 at ≥160×73), no "terminal too small" refusal at usable
+  sizes; `checks/m4.sh`'s too-small clause is replaced by a small-terminal gate (80×40 draws
+  a real 80×72 GB-pixel picture — frame line + ≥1 shape, structural per the gif ruling), its
+  full-size strict lookgate vs reference-dmg.png stays unweakened; the CHECKS.md term-mode
+  bullet is rewritten to pin the scaling behaviour. (check: printf 'wait LIBBET\nsleep 2\nscreen
+  /tmp/opencode/t2.txt\nkey Escape\nended\n' | openloop play --size 80x40 --
+  ./target/release/gb-cli roms/libbet.gb && ! head -1 /tmp/opencode/t2.txt | grep -q 'too
+  small' && head -36 /tmp/opencode/t2.txt > /tmp/opencode/t2.game.txt && openloop look
+  /tmp/opencode/t2.game.txt -o /tmp/opencode/t2.png > /tmp/opencode/t2.look.txt 2>&1 && grep
+  -q 'frame 80x72' /tmp/opencode/t2.look.txt && grep -qE '^[[:space:]]+[0-9]+x[0-9]+ #')
+
 - [x] [devops] Release prep: CHANGELOG.md has this goal's section for the manifest version — the
   release notes the release workflow would publish (the tag itself is a person's action, never a
   check); README/ARCHITECTURE upkeep is already proved by M9's check, and TRY-IT.md is dropped
