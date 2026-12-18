@@ -1,6 +1,5 @@
-M6 — instr_timing.gb reports the ROM's own `Passed` over serial (check: ./checks/m6.sh)
+M7a — `--log FILE` writes Gameboy Doctor lines (check: PLAN.md inline, acid2)
 
-Real output: `./checks/m6.sh` → "m6: ok" rc=0 (evidence .git/openloop-evidence/m6.txt);
-`cargo test -p gb-cli --test instr_timing` → "test result: ok. 1 passed" — seen red pre-fix (ROM's "Failed #255").
-Fix: DIV/TIMA now tick per executed instruction (gb.rs run_cpu; a per-scanline-chunk tick ran up to 455 cycles ahead of the CPU and init_timer's ~32-cycle overflow window missed), and cycle counts pinned to Blargg's table: LDH 16→12, LD (HL),n 8→12, (HL)-operand LD 4→8, CB (HL) rot/RES/SET 15→16.
-`./verify.sh` → "verify.sh: all checks passed."; gameboy-doctor refs for cpu_instrs 02/03 still byte-identical (tools/trace).
+Real output: `cargo run -q -p gb-cli -- --headless --log /tmp/opencode/m7a.log roms/dmg-acid2.gb && head -1 ... | grep -qE '<doctor regex>'` → rc0 (M7A-CHECK-RC0), 608481 lines / 43M, 11.5 s; first line `A:01 F:B0 B:00 C:13 D:00 E:D8 H:01 L:4D SP:FFFE PC:0100 PCMEM:00,C3,50,01` = documented post-boot state + ROM bytes at $0100.
+`cargo test -p gb-cli --test log_flag` → "2 passed" (first line exact vs GOAL registers + independently-read PCMEM; probe ROM's link byte $90 with --log, NOT $90 without — log-mode only); seen red pre-M7a: "unknown flag --log" exit 1.
+`./verify.sh` → "verify.sh: all checks passed."; gb-cli log byte-identical to tools/trace (reference-verified vs gameboy-doctor 02/03) on acid2 60 frames (83786 lines, cmp).

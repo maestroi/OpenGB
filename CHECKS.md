@@ -87,3 +87,10 @@ exists (see PLAN.md). The two below run today and can fail:
   455 cycles ahead of the CPU per scanline chunk, and cycle counts were
   inflated: LDH 16 vs the table's 12, LD (HL),n 8 vs 12, (HL)-operand LD 4 vs
   8, CB (HL) 15 vs 16).
+- **log-format** (M7a): `cargo test -p gb-cli --test log_flag` — the real
+  binary's `--log FILE` writes Gameboy Doctor lines: the first line must equal
+  the documented post-boot state (GOAL "Facts about the target") with PCMEM
+  dumped independently from the ROM file, every line must be the 11-field
+  uppercase-hex shape, and a hand-assembled probe ROM's link-cable byte must be
+  $90 with `--log` and NOT $90 without it (LY reads $90 in log mode only).
+  Seen red pre-M7a: "gb-cli: unknown flag --log" exit 1 on both tests.

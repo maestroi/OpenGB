@@ -10,10 +10,20 @@ use crate::ppu::Ppu;
 /// ignores here) = 70224, the DMG's 59.73 frames/s.
 pub const CYCLES_PER_FRAME: u32 = 456 * 154;
 
+/// Observes the console from the CLI (ARCHITECTURE.md): `before_exec` is
+/// called for every executed instruction BEFORE it runs (PCMEM = the 4 bytes
+/// at PC) and `serial_byte` for every link-cable byte sent. Implemented in
+/// gb-cli; drives `--log` (M7a) and `--serial` (M5a).
+pub trait Observer {
+    fn before_exec(&mut self, s: &CpuState, pc_mem: [u8; 4]);
+    fn serial_byte(&mut self, b: u8);
+}
+
 pub struct Gb {
     cpu: CpuState,
     mmu: Mmu,
     ppu: Ppu,
+    observer: Option<Box<dyn Observer>>,
 }
 
 impl Gb {
@@ -35,7 +45,18 @@ impl Gb {
             cpu,
             mmu: Mmu::new(cart),
             ppu: Ppu::new(),
+            observer: None,
         }
+    }
+
+    /// M7a: the CLI's observer (`--log` / `--serial`).
+    pub fn set_observer(&mut self, o: Box<dyn Observer>) {
+        self.observer = Some(o);
+    }
+
+    /// M7a log mode: LY ($FF44) reads $90 (GOAL "Gameboy Doctor").
+    pub fn set_log_mode(&mut self) {
+        self.mmu.set_log_mode();
     }
 
     /// Read access for tests and the CLI's status line.
@@ -82,13 +103,25 @@ impl Gb {
     /// HALT completes, IME turns on, the pending interrupt wakes it).
     /// A halted CPU wakes on any IF&IE request even with IME off (the halt
     /// bug, Pan Docs "HALT"): it resumes without running the ISR.
+    ///
+    /// Logging order (M7a, Gameboy Doctor's reference logs — verified by
+    /// tools/trace against 02/03): the line is logged BEFORE the interrupt
+    /// check, so an interrupted instruction still gets its line; an ISR's
+    /// first instruction is never logged; nothing is logged while halted.
     fn run_cpu(&mut self, mut left: u32) {
+        let mut skip_log = false; // an ISR's first instruction is not logged
         while left > 0 {
+            let was_halted = self.cpu.halted;
+            if !was_halted && !skip_log {
+                self.log_instruction();
+            }
+            skip_log = false;
             let req = self.mmu.io_get(0x0F) & self.mmu.ie_value() & 0x1F;
             if req != 0 {
                 self.cpu.halted = false; // an interrupt request wakes HALT
                 if self.cpu.ime {
                     self.service_interrupt(req);
+                    skip_log = true;
                     self.mmu.tick(20); // service consumes 20 cycles
                     left = left.saturating_sub(20);
                     continue;
@@ -101,11 +134,39 @@ impl Gb {
             }
             let t = self.cpu.exec_one(&mut self.mmu);
             self.mmu.tick(t); // DIV/TIMA advance exactly what this instruction used
+            self.send_serial();
             if self.cpu.ei_pending {
                 self.cpu.ime = true;
                 self.cpu.ei_pending = false;
             }
             left = left.saturating_sub(t.max(1));
+        }
+    }
+
+    /// M7a: one Gameboy Doctor line for the about-to-execute instruction.
+    fn log_instruction(&mut self) {
+        if let Some(o) = self.observer.as_mut() {
+            let pc = self.cpu.pc;
+            let pc_mem = [
+                self.mmu.read(pc),
+                self.mmu.read(pc.wrapping_add(1)),
+                self.mmu.read(pc.wrapping_add(2)),
+                self.mmu.read(pc.wrapping_add(3)),
+            ];
+            o.before_exec(&self.cpu, pc_mem);
+        }
+    }
+
+    /// Hand link-cable bytes to the observer as they are sent. Without an
+    /// observer they stay in the MMU for `take_serial` (`--serial` alone).
+    fn send_serial(&mut self) {
+        if self.observer.is_some() {
+            let bytes = self.mmu.take_serial();
+            for b in bytes {
+                if let Some(o) = self.observer.as_mut() {
+                    o.serial_byte(b);
+                }
+            }
         }
     }
 

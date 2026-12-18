@@ -19,6 +19,7 @@ pub trait Observer {  // implemented in gb-cli; drives --log and --serial
 pub struct Gb;
 impl Gb {
     pub fn new(cart: Cartridge) -> Gb;  pub fn set_observer(&mut self, o: Box<dyn Observer>);
+    pub fn set_log_mode(&mut self);  // M7a: LY ($FF44) reads $90 in log mode only
     pub fn step(&mut self, cycles: u32);  // consume cycles: CPU + PPU + timer
     pub fn frame_buffer(&self) -> &[u8];  // 160*144, values 0–3
 }

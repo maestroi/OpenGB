@@ -48,6 +48,7 @@ pub struct Mmu {
     rom_bank_hi: u8,
     mode1: bool,
     ram_on: bool,
+    log_mode: bool, // M7a: LY ($FF44) reads $90 (GOAL "Gameboy Doctor")
 }
 
 impl Mmu {
@@ -78,7 +79,15 @@ impl Mmu {
             rom_bank_hi: 0,
             mode1: false,
             ram_on: false,
+            log_mode: false,
         }
+    }
+
+    /// M7a log mode (GOAL "Gameboy Doctor"): "Its logs assume LY ($FF44)
+    /// always reads $90: in `--log` mode only, LY reads $90." The real LY
+    /// keeps advancing in the PPU; only reads see $90.
+    pub fn set_log_mode(&mut self) {
+        self.log_mode = true;
     }
 
     /// MBC1 banked ROM read: $0000–$3FFF is bank 0, $4000–$7FFF is the 5-bit
@@ -122,6 +131,8 @@ impl Mmu {
             0xFF00..=0xFF7F => {
                 if addr == 0xFF00 {
                     self.read_joypad()
+                } else if addr == 0xFF44 && self.log_mode {
+                    0x90 // log mode: LY reads $90 (M7a)
                 } else {
                     self.io[(addr - 0xFF00) as usize]
                 }

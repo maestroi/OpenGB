@@ -3,13 +3,15 @@
 //! (`--headless --frames N --screenshot out.png ROM`); M4: the terminal UI
 //! (no `--headless`: raw mode, half-block picture, status line, key map).
 //! `--serial` (M5a) prints the link-cable bytes in headless mode; `--log`
-//! (M7) comes later.
+//! (M7a) writes one Gameboy Doctor line per executed instruction to a file
+//! (headless), with LY reading $90 in log mode only.
 
 use std::{env, fs, process};
 
 use gb_cli::term;
 use gb_core::cartridge::{CartKind, Cartridge};
-use gb_core::gb::{Gb, CYCLES_PER_FRAME};
+use gb_core::cpu::CpuState;
+use gb_core::gb::{Gb, Observer, CYCLES_PER_FRAME};
 
 fn die(msg: &str) -> ! {
     eprintln!("gb-cli: {msg}");
@@ -65,11 +67,45 @@ fn too_small(have: Option<String>) -> ! {
     process::exit(0);
 }
 
+/// M7a `--log`: one Gameboy Doctor line per executed instruction, before it
+/// runs (GOAL "Gameboy Doctor" facts); `--serial` bytes stream through the
+/// same observer so both flags can share one run.
+struct CliObserver {
+    log: Option<std::io::BufWriter<fs::File>>,
+    serial: bool,
+}
+
+impl Observer for CliObserver {
+    fn before_exec(&mut self, s: &CpuState, pc_mem: [u8; 4]) {
+        if let Some(w) = self.log.as_mut() {
+            use std::io::Write;
+            let line = format!(
+                "A:{:02X} F:{:02X} B:{:02X} C:{:02X} D:{:02X} E:{:02X} H:{:02X} L:{:02X} SP:{:04X} PC:{:04X} PCMEM:{:02X},{:02X},{:02X},{:02X}",
+                s.a, s.f, s.b, s.c, s.d, s.e, s.h, s.l, s.sp, s.pc,
+                pc_mem[0], pc_mem[1], pc_mem[2], pc_mem[3]
+            );
+            if let Err(e) = writeln!(w, "{line}") {
+                die(&format!("log write failed: {e}"));
+            }
+        }
+    }
+    fn serial_byte(&mut self, b: u8) {
+        if self.serial {
+            use std::io::Write;
+            let mut out = std::io::stdout().lock();
+            if out.write_all(&[b]).and_then(|_| out.flush()).is_err() {
+                die("serial output failed");
+            }
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     let mut headless = false;
     let mut info = false;
     let mut serial = false;
+    let mut log_path: Option<String> = None;
     let mut frames: u32 = 4096; // Blargg's test ROMs run long: individual
                                 // 11-op a,(hl) finishes by 2048 (M5b check
                                 // passes no --frames); the all-in-one
@@ -101,6 +137,14 @@ fn main() {
                         .unwrap_or_else(|| die("--screenshot needs a path")),
                 );
             }
+            "--log" => {
+                i += 1;
+                log_path = Some(
+                    args.get(i)
+                        .cloned()
+                        .unwrap_or_else(|| die("--log needs a path")),
+                );
+            }
             other if other.starts_with('-') => die(&format!("unknown flag {other}")),
             other => {
                 if rom.is_some() {
@@ -125,6 +169,19 @@ fn main() {
         return;
     }
     let mut gb = Gb::new(&cart);
+    if log_path.is_some() || serial {
+        // M7a `--log`: Gameboy Doctor lines (LY reads $90 in log mode only);
+        // `--serial` streams through the same observer, so the take_serial
+        // below then prints nothing extra.
+        let mut ob = CliObserver { log: None, serial };
+        if let Some(path) = &log_path {
+            let file = fs::File::create(path)
+                .unwrap_or_else(|e| die(&format!("cannot write {path}: {e}")));
+            ob.log = Some(std::io::BufWriter::new(file));
+            gb.set_log_mode();
+        }
+        gb.set_observer(Box::new(ob));
+    }
     for _ in 0..frames {
         gb.step(CYCLES_PER_FRAME);
     }
@@ -138,12 +195,16 @@ fn main() {
             die(&format!("serial output failed: {e}"));
         }
     }
-    if let Some(path) = screenshot {
-        let pixels: Vec<u8> = gb
-            .frame_buffer()
+    // Pixels are copied out before the drop so the log file is flushed even
+    // if a later error path exits the process.
+    let pixels: Option<Vec<u8>> = screenshot.as_ref().map(|_| {
+        gb.frame_buffer()
             .iter()
             .map(|&s| term::SHADES[(s & 3) as usize].0)
-            .collect();
+            .collect()
+    });
+    drop(gb); // flushes the log file before anything else can exit the process
+    if let (Some(path), Some(pixels)) = (screenshot, pixels) {
         let file =
             fs::File::create(&path).unwrap_or_else(|e| die(&format!("cannot write {path}: {e}")));
         let mut enc = png::Encoder::new(file, 160, 144);
