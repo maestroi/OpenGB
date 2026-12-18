@@ -46,7 +46,7 @@
 
 ## Items
 
-- [ ] (T1) repro ratchet — lead ruling: the reopen's "fix" half has no target. The reopened
+- [x] (T1) repro ratchet — lead ruling: the reopen's "fix" half has no target. The reopened
   fault (copyright screen black where headless is white; a resize "fixing" it) does not
   reproduce at any reporter size on this tree — `checks/t1_repro_sizes.py` is green at 160×80,
   180×80, 250×110 and 100×40 (first drawn frame + settled picture, exact vs headless
