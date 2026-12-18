@@ -112,3 +112,7 @@ exists (see PLAN.md). The two below run today and can fail:
   `STAT=$08`-enabled STAT interrupt never set IF bit 1 and the CPU halted forever
   on a white screen. Seen red pre-fix ("framebuffer is uniform (1 shade)"), green
   after the mask preserves bits 3–7.
+ Weakness note: the uniformity assertion alone
+   is a weak criterion (any non-uniform frame passes) — M8a is not covered only
+   by it, since m8.sh's lookshape/cmp gates judge the real picture, so no
+   strengthening item; do not treat this bullet as the render gate.
