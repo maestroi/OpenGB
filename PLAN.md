@@ -55,7 +55,7 @@
 - [x] M7 Logs match Gameboy Doctor: for every individual ROM, `--log` output is identical to
   `gameboy-doctor LOGFILE cpu_instrs N` (`openloop firstdiff` shows no difference);
   gameboy-doctor is cloned and built into git-ignored `test-roms/` (check: ./checks/m7.sh)
-- [ ] M8a Libbet boots to its start screens in the terminal — the copyright screen, then the
+- [x] M8a Libbet boots to its start screens in the terminal — the copyright screen, then the
   title/instructions screen ("Libbet and the Magic Floor v0.08 … Direction: Roll … Start: play";
   v0.08 has no fancy title screen per its release notes; both seen in headless frames 300/600) —
   and not a white screen (check: printf 'wait LIBBET\nkey Escape\nended\n' | openloop play
