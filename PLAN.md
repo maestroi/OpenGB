@@ -37,7 +37,7 @@
 
 ## Items
 
-- [ ] (T1) reproduce under a raw pty and fix it in the same increment (attempt 1 was
+- [x] (T1) reproduce under a raw pty and fix it in the same increment (attempt 1 was
   rejected: it changed source — checks/t1_repro.py — with no test file added or changed, and
   NOTES carries no root-cause diagnosis, so the investigation rides in this first increment;
   a lone red reproduction cannot ship). Symptom: real terminals (kitty + iTerm, local, no
