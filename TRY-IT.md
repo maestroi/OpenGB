@@ -138,8 +138,10 @@ expected output below was produced by a real run on this tree (the checks in
    `reference-dmg.png` by `checks/lookgate.py` at 23040 of 23040 pixels
    (100.0%). Quit with `Esc` (step 11).
 
-   In a smaller terminal you get one line naming the size it needs, e.g.
-   `terminal too small: needs 160x73, got 0x0` — not a broken picture.
+   In a smaller terminal the picture scales to fit, keeping the Game Boy's
+   shape (1:1 at ≥160×73; an 80×40 window draws an 80×72 GB-pixel picture).
+   Only a terminal that cannot draw at all (no size, or under 1×2) gives one
+   line, e.g. `terminal too small: needs 1x2, got 0x0` — not a broken picture.
 
 ## Outcome 4 — a real game (Libbet and the Magic Floor)
 

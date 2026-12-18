@@ -33,11 +33,12 @@ gb-cli roms/libbet.gb   # any .gb path you point it at
 ```
 
 The 160×144 screen is drawn with half-block characters (two Game Boy rows per
-terminal row), so it needs a terminal of at least 160 columns by 73 rows; a
-smaller terminal gives a one-line message naming the size it needs, not a
-broken picture. A status line under the screen shows the cartridge title and
-the keys. The game runs at the Game Boy's own speed (about 59.7 frames a
-second).
+terminal row) and scales to your terminal window keeping the Game Boy's shape:
+full-size 1:1 at ≥160 columns by 73 rows, scaled down below that (an 80×40
+window draws an 80×72 GB-pixel picture). Only a terminal that cannot draw at
+all (no size, or under 1×2) gives a one-line message, not a broken picture. A
+status line under the screen shows the cartridge title and the keys. The game
+runs at the Game Boy's own speed (about 59.7 frames a second).
 
 **Keys:** arrow keys = Control Pad, `X` = A, `Z` = B, `Enter` = Start,
 `Backspace` = Select. Buttons pressed together (A + a direction) work as on

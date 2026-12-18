@@ -49,11 +49,18 @@ exists (see PLAN.md). The two below run today and can fail:
   common colour), plus exact characters on a synthetic frame; skips when the
   reference is absent. Seen red on a one-pixel white→black corruption of the
   reference (mismatch 1 vs 0).
-- **term-mode** (M4): `cargo test -p gb-cli --test term_mode` — running without
-  `--headless` where no terminal size is available prints exactly one line
-  naming 160x73 and exits 0 (checks/m4.sh drives the same path through
-  `openloop play ... ended`). Seen red on the pre-M4 stub (exit 1, "terminal
-  mode arrives at M4").
+- **term-mode** (M4/T2): `cargo test -p gb-cli --test t2_scale && cargo test -p
+  gb-cli --test term_mode` — T2 scale-to-fit: the real binary on a raw 80×40
+  pty draws (no "too small" refusal) a picture of exactly 80×36 painted cells +
+  a status row, and its rebuilt 80×72 shade image equals a headless
+  --screenshot of the same frame count downscaled 2×2 (darkest pixel of each
+  block) with exact RGB values (independent reader, never our own capture);
+  the piped no-tty run stays one line + exit 0 and no longer claims the old
+  160x73 minimum. checks/m4.sh's small-terminal gate judges an 80×40 play
+  capture structurally (`frame 80x72` + ≥1 shape, per the gif ruling) while
+  the full-size strict lookgate vs reference-dmg.png stays unweakened. Seen red
+  on the pre-T2 binary: "terminal too small: needs 160x73, got 80x40" — no
+  picture at all.
 - **joypad** (M4): `cargo test -p gb-core --test joypad` — $FF00 select/read
   against the Pan Docs "Joypad Input" bit table (bit5 $10 → buttons SsBA,
   bit4 $20 → d-pad, pressed = 0, $30 → $F, groups don't leak). Seen red with
