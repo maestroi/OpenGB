@@ -70,7 +70,7 @@
   play; root cause per T1a's red trace (open candidates: per-cell colour state/order in the
   emitted SGR stream that colour-stripping captures cannot see, or the ~24 KB/frame
   full-screen rewrites tearing a live display at 59.7 fps). (check: python3 checks/t1_repro.py)
-- [ ] (T1) [ux] re-check (T1): a tester follows the report's own steps the way the reporter
+- [x] (T1) [ux] re-check (T1): a tester follows the report's own steps the way the reporter
   did — launch Libbet in a real terminal, watch the copyright screen, Enter into play, watch
   the bottom status/HUD — and confirms the fault is gone; the check drives that flow (one key
   at a time, with pauses) and judges the copyright capture against the headless reference of
