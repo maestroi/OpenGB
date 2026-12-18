@@ -1,0 +1,41 @@
+# DONE — gb-cli meets GOAL.md
+
+Evidence basis: the loop's latest recorded gate — **44/44 acceptance checks pass**
+(run after the T1/T2/T3 chains closed; `plan M8 Libbet plays in terminal (MVP)`
+passed with the loop's temporary local release tag, which the tags ruling lets
+the gate set). The lead ran no checks this session: every check is recorded
+green and a passing check is never re-run — the DONE gate re-runs the full
+timed set as proof. Key commands and their recorded outputs per GOAL criterion:
+
+1. **CPU** — `cargo test -p gb-cli --test all_in_one`: all 11 `NN:ok` markers +
+   the ROM's own `Passed all tests` (CHECKS.md all-in-one, green). `cargo test
+   -p gb-cli --test individual`: all 11 individual ROMs print `Passed`
+   (CHECKS.md individual-all). Logs: `cargo test -p gb-core --test log_doctor`
+   — line-for-line identical to gameboy-doctor for all 11 individual ROMs,
+   reference from the MIT clone, never self-recorded (CHECKS.md log-doctor).
+2. **Timing** — `cargo test -p gb-cli --test instr_timing`: the ROM's own
+   `Passed` is the exact last line (CHECKS.md instr-timing, green).
+3. **Graphics** — `cargo test -p gb-cli --test ppu_reference`: dmg-acid2's
+   final picture pixel-identical to reference-dmg.png via the independent
+   `checks/png.py cmp` (CHECKS.md ppu-reference). Terminal picture == headless
+   at every reporter size: `python3 checks/t1_ux.py` → "t1-ux: ok — launch,
+   first frame, keys with pauses, clean exit, terminal==headless at all 4
+   reporter sizes" rc0 (MILESTONE-MET); `python3 checks/t1_repro_sizes.py` →
+   "ok — all 4 sizes match their headless references"; kitty: `cargo test -p
+   gb-cli --test kitty_graphics` → "frames=150 … diff 0 px"; sixel/iTerm/
+   fallback: `cargo test -p gb-cli --test gfx_alt` → "3 passed"; integer-scale
+   fallback: `cargo test -p gb-cli --test t2_sizes` → "3 passed" (all CHECKS.md).
+4. **A real game (MVP)** — `./checks/m8.sh` green on the loop's recorded gate
+   (44/44, with the temporary local release tag); `./checks/m4.sh` → "lookgate:
+   ok (23040 of 23040 agree, 100.0%) / m4: ok" (NOTES [qa] T3); fresh-clone
+   release play (M10) green on the record; key-driven play with clean exit:
+   NOTES [ux] "play: 8/11/14 steps passed", keys one at a time, q → rc0.
+5. **--info** — `cargo test -p gb-cli --test info`: DMG-ACID2 / ROM ONLY,
+   CPU_INSTRS / MBC1, LIBBET / ROM ONLY, checksums ok; missing / too-small /
+   unsupported-type inputs print one line and exit 1, never panic
+   (CHECKS.md cli-info, green).
+
+Supporting: `./verify.sh` → "verify.sh: all checks passed." rc0 (M1, every QA
+run); CI workflow + local release proof per the tags ruling (M9, archived [x]);
+README.md and TRY-IT.md present; tickets T1/T2/T3 closed `[x]` on their
+recorded greens (T1 12:55→17:47, T2 13:45/16:39, T3 15:40/16:16).
