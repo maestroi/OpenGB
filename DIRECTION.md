@@ -1,10 +1,10 @@
 # DIRECTION.md — gb-cli
 
-**Focus:** M10 Release play — the last rung: a from-source install plays Libbet end to end; the M10 item's inline check proves it (fresh clone → `cargo build --release` → `openloop play --pace 0` wait LIBBET → Enter → Up roll → `! cmp` → lookshape 64). [devops] needs no session: its check ran once and passes (changelog-ok rc0); the gate closes it.
+**Focus:** goal met — DONE exists; no new increments. The DONE gate re-runs every check (release-tag part passes per Rulings, tag set by a person; suggested v0.1.0). Hold the tree; any future session works only on a newly failing check.
 
-**Parked:** sound (non-goal); no new tooling — the 15 `openloop play` / 8 `openloop look` calls are the loop's own tools doing the job, sessions keep using them (see Rulings); no new fix:/re-verify:/[ux] items while M10 stands.
+**Parked:** sound (non-goal); no new tooling — the 13 `openloop play` calls are the loop's own tool doing its job (sessions keep using `openloop play`/`look` text-waits, not hand-typed sleeps) and the 3 `python3 -` calls are covered by checks/png.py + lookshape.py; no fix:/re-verify:/[ux] items — the plan is exhausted with every item `[x]` green.
 
-**Watch:** the never-run registry is stale a 7th time — all 16 listed items are `[x]` with recorded green (M9 QA-PASS 09:52, verify.sh rc0 after the last code change); do not re-run recorded passes, the DONE gate does.
+**Watch:** (1) dead-tap window after Start flagged by three sessions, attribution unresolved (game's own intro lock vs an emulator tap race); m8.sh's roll gate is the deterministic ratchet — if a future session reproduces dead taps on a settled floor, attack the key-input path first. (2) The never-run registry is stale an 8th time — all 16 listed plan items are `[x]` with recorded greens; do not re-run recorded passes.
 
 **Rulings:**
 - Tags/releases/merges are a person's action, so no check may require one; the release is proved locally instead: the release workflow exists, parses and declares its tag trigger; a fresh clone builds; a local build with the manifest's version prints it (carried from PLAN.md's Shape ruling).
@@ -16,3 +16,4 @@
 - This run (lead): the never-run registry is stale a 7th time — all 16 listed items ([checks]/M1/M3a/[devops]CI/M2/M3b/M3/M4/M5a/M5b/M5/M6/M7a/M7/M8a/M8/M9/[ux]) are `[x]` with recorded green (M9 QA-PASS 09:52; verify.sh rc0 after the last code change) — nothing re-run; the one never-run check whose output I needed ([devops] inline CHANGELOG grep) ran once and passes (changelog-ok rc0).
 - This run (lead): TRY-IT.md never existed and GOAL.md never names it (GOAL's doc ask is the README, already proved by M9's check) — the [devops] item is rewritten to the CHANGELOG-section claim its check proves; no item asks for a file the goal does not require.
 - This run (lead): M10's "(no check: the play is the check)" contradicted PLAN's own rule that every item names one shell command — rewritten to an inline check (fresh clone → release build → `openloop play` libbet with m8.sh's proven sequence → `! cmp` roll gate → lookshape 64); every element confirmed in checks/m8.sh/m9.sh and their recorded greens, so the check can pass.
+- This run (lead, goal check): every GOAL criterion met — verify.sh ran once by me ("verify.sh: all checks passed." rc0, 0 unsafe hits), the 16 CHECKS.md checks are loop-recorded green at f233876 (= current tree, HEAD archive-only), milestone gates m3/m5/m6/m7/m8/m9/[devops]/M10 green in NOTES (QA-PASSed); DONE created with evidence; the dead-tap window is ruled no-item (no failing check, m8.sh's roll gate deterministic, attribution unresolved — see Watch); the release tag stays a person's action and counts as passing per Rulings.
