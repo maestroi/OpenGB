@@ -165,3 +165,16 @@ exists (see PLAN.md). The two below run today and can fail:
   #000000" rc1); green on the current tree at all four sizes ("t1-repro-sizes:
   ok — all 4 sizes match their headless references") — the reopened fault does
   not reproduce on raw ptys; reported premise-false for the lead to rule on.
+- **kitty-graphics** (T3): `cargo test -p gb-cli --test kitty_graphics` — the real
+  binary on a raw pty answers the protocol's documented probe (APC query action
+  `a=q` + DA1) and CSI 14t with a known 640×576 pixel window, then 150 complete
+  APC G image chunks must arrive; the test decodes the base64 payloads itself and
+  compares the newest image pixel-exact against a headless `--screenshot` of the
+  same frame count, nearest-upscaled ×4 by the window's whole-number scale (the
+  headless run is the reference, never our own capture), and asserts the frame is
+  not blank. Evidence: `.git/openloop-evidence/kitty_graphics{.png,.ref.png,.txt}`.
+  Seen red on the pre-T3 binary ("the binary never sent the documented probe
+  (APC query action a=q) — no kitty detection"); mid-development the same compare
+  caught two real scaling bugs — a missing vertical replication ("276480 !=
+  1105920" decoded bytes) and a row-tiled horizontal loop (frame-80 text band
+  6624 px) — both invisible on blank frames; green: "frames=150 … diff 0 px".

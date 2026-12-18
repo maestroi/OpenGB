@@ -1,5 +1,5 @@
-check: python3 checks/t1_repro.py
-t1-repro: settled on the copyright screen at 358 frames
-png.py cmp: identical (rc 0)
-t1-repro: Enter reached the floor (picture changed)
-t1-repro: ok   (rc0)
+check: cargo test -p gb-cli --test kitty_graphics
+test kitty_probe_gets_real_pixel_frames_matching_headless ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+frames=150: 640x576 image vs headless 4x-upscaled screenshot: diff 0 px (.git/openloop-evidence/kitty_graphics.txt)
+./verify.sh: all checks passed. | python3 checks/t1_repro_sizes.py: ok — all 4 sizes match

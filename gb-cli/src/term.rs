@@ -1,10 +1,14 @@
-//! term.rs — the terminal frontend (M4 + T2): raw mode, the picture drawn
+//! term.rs — the terminal frontend (M4 + T2 + T3): raw mode, the picture drawn
 //! with half-block characters (two Game Boy rows per terminal row), scaled to
 //! fit the terminal window keeping the Game Boy's shape (1:1 at ≥160×73 —
 //! T2's goal change replaces the old one-line "needs 160×73" refusal), a
 //! status line with the cartridge title and the keys, and the key map
 //! (arrows = Control Pad, X = A, Z = B, Enter = Start, Backspace = Select;
 //! Esc or q quits). GOAL.md "How a person uses it", as rewritten by TICKETS T2.
+//!
+//! T3: when the terminal answers the kitty graphics probe (graphics.rs), the
+//! picture goes out as real pixels (APC G chunks at whole-number scale)
+//! instead; every other terminal keeps the half-block path untouched.
 //!
 //! Drawing rule: a terminal cell covers two GB rows; its character lights the
 //! halves that are not white — ▀ top, ▄ bottom, █ both, a space when both are
@@ -26,6 +30,9 @@ use crossterm::terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlt
 use gb_core::cartridge::Cartridge;
 use gb_core::gb::{Gb, CYCLES_PER_FRAME};
 use gb_core::mmu::{BTN_A, BTN_B, BTN_DOWN, BTN_LEFT, BTN_RIGHT, BTN_SELECT, BTN_START, BTN_UP};
+
+use crate::graphics;
+pub use crate::graphics::SHADES;
 
 /// Scale-to-fit layout (T2): the picture scales to the terminal window
 /// keeping the Game Boy's 160×144 shape — 1:1 at ≥160×73, smaller terminals
@@ -87,9 +94,6 @@ fn scale(frame: &[u8], l: &Layout) -> Vec<u8> {
     }
     out
 }
-
-/// GOAL.md grey shades for colors 0–3 (lightest to darkest), as RGB.
-pub const SHADES: [(u8, u8, u8); 4] = [(255, 255, 255), (170, 170, 170), (85, 85, 85), (0, 0, 0)];
 
 const W: usize = 160;
 const PICTURE_ROWS: usize = 72; // terminal rows of picture
@@ -188,6 +192,14 @@ pub fn screen_text_sized(frame: &[u8], title: &str, cols: u16, rows: u16) -> Opt
     s.push_str("\r\n");
     // The status holds exactly `cols` visible cells: truncated to the window
     // width (it never wraps), no escapes in it, so chars() counts cells.
+    s.push_str(&status_text(title, cols));
+    Some(s)
+}
+
+/// The status line (cartridge title + keys), exactly `cols` visible cells:
+/// truncated to the window width (it never wraps), no escapes in it, so
+/// chars() counts cells; trailing ASCII spaces become NBSPs (pad_row).
+fn status_text(title: &str, cols: u16) -> String {
     let mut status: String =
         format!("{title}  arrows: d-pad  X: A  Z: B  Enter: Start  Backspace: Select  Esc/q: quit")
             .chars()
@@ -197,8 +209,7 @@ pub fn screen_text_sized(frame: &[u8], title: &str, cols: u16, rows: u16) -> Opt
     for _ in status.chars().count()..cols as usize {
         status.push('\u{a0}');
     }
-    s.push_str(&status);
-    Some(s)
+    status
 }
 
 /// The 1:1 frame (GOAL.md's 160×73 layout — what ≥160×73 terminals get).
@@ -250,6 +261,13 @@ pub fn run(cart: &Cartridge, cols: u16, rows: u16) -> io::Result<()> {
     queue!(out, EnterAlternateScreen, Clear(ClearType::All), Hide)?;
     out.flush()?;
     let _restore = Restore;
+    // T3's goal change: when the terminal answers the kitty graphics
+    // protocol's documented probe, the picture is real pixels at a
+    // whole-number scale from the window's pixel size; otherwise the
+    // half-block path below, untouched.
+    if let Some(win) = graphics::detect() {
+        return play_kitty(cart, &mut out, win, cols, rows);
+    }
     play(cart, &mut out, cols, rows)
 }
 
@@ -264,10 +282,10 @@ impl Drop for Restore {
 }
 
 /// The play loop: input, one Game Boy frame, one redraw, paced at the
-/// console's own 59.73 frames/s (CYCLES_PER_FRAME / 4.194304 MHz).
-fn play(cart: &Cartridge, out: &mut Stdout, cols: u16, rows: u16) -> io::Result<()> {
+/// console's own 59.73 frames/s (CYCLES_PER_FRAME / 4.194304 MHz). `draw`
+/// paints the framebuffer; Ok(false) stops the loop.
+fn play_loop(cart: &Cartridge, mut draw: impl FnMut(&[u8]) -> io::Result<bool>) -> io::Result<()> {
     let mut gb = Gb::new(cart);
-    let title = cart.title().to_string();
     let frame_dur = Duration::from_secs_f64(CYCLES_PER_FRAME as f64 / 4_194_304.0);
     let mut next = Instant::now() + frame_dur;
     let mut buttons: u8 = 0;
@@ -304,13 +322,8 @@ fn play(cart: &Cartridge, out: &mut Stdout, cols: u16, rows: u16) -> io::Result<
         }
         gb.mmu_mut().set_buttons(buttons);
         gb.step(CYCLES_PER_FRAME);
-        match screen_text_sized(gb.frame_buffer(), &title, cols, rows) {
-            Some(text) => {
-                out.write_all(text.as_bytes())?;
-                out.flush()?;
-            }
-            // main.rs refuses sizes without a layout before the loop starts.
-            None => return Ok(()),
+        if !draw(gb.frame_buffer())? {
+            return Ok(());
         }
         let now = Instant::now();
         if next < now {
@@ -320,6 +333,50 @@ fn play(cart: &Cartridge, out: &mut Stdout, cols: u16, rows: u16) -> io::Result<
         next += frame_dur;
         std::thread::sleep(sleep);
     }
+}
+
+/// The half-block play loop: one full screen_text_sized frame per game frame.
+fn play(cart: &Cartridge, out: &mut Stdout, cols: u16, rows: u16) -> io::Result<()> {
+    let title = cart.title().to_string();
+    play_loop(cart, |frame| {
+        match screen_text_sized(frame, &title, cols, rows) {
+            Some(text) => {
+                out.write_all(text.as_bytes())?;
+                out.flush()?;
+                Ok(true)
+            }
+            // main.rs refuses sizes without a layout before the loop starts.
+            None => Ok(false),
+        }
+    })
+}
+
+/// The graphics play loop (T3): the framebuffer as real pixels via the kitty
+/// graphics protocol at the whole-number scale from the window's pixel size.
+/// The status line follows the picture when it fits under it (cell height
+/// from CSI 16t, one row); otherwise the picture stands alone.
+fn play_kitty(
+    cart: &Cartridge,
+    out: &mut Stdout,
+    win: (u32, u32),
+    cols: u16,
+    rows: u16,
+) -> io::Result<()> {
+    let scale = ((win.0 / 160).min(win.1 / 144)).max(1) as usize;
+    let title = cart.title().to_string();
+    let status = graphics::cell_height().and_then(|ch| {
+        let picture_rows = (144 * scale).div_ceil(ch as usize);
+        (picture_rows < rows as usize).then(|| status_text(&title, cols))
+    });
+    play_loop(cart, |frame| {
+        out.write_all(b"\x1b[H")?;
+        out.write_all(&graphics::apc_frame(frame, scale))?;
+        if let Some(st) = &status {
+            out.write_all(st.as_bytes())?;
+        }
+        out.flush()?;
+        Ok(true)
+    })
 }
 
 /// Press or release one button (bit = BTN_*), remembering when it was held.
