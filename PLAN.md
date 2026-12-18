@@ -56,7 +56,7 @@
   colour changes) or the ~24 KB/frame full-screen rewrites tearing a live display — until the
   test is green and verify.sh stays green; a person's terminal picture then equals the headless
   picture. (check: cargo test -p gb-cli --test t1_term)
-- [ ] (T1) checks/t1_repro.py, the reproduction as a runnable check (green by now — the
+- [x] (T1) checks/t1_repro.py, the reproduction as a runnable check (green by now — the
   symptom itself is pinned by t1_term.rs's red-first trace above): drive a raw pty at 160×80
   the way the reporter did — one key at a time with pauses (wait the status line, Enter to
   the floor) — parse the stream in true VT order (SGR before glyph, CUP-tracked), rebuild
