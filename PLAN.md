@@ -68,7 +68,7 @@
   headless (test ROMs downloaded from their REFERENCES.md URLs); README covers install, keys,
   `--info`, the headless options and the supported cartridge types; the release stays a local
   proof (check: ./checks/m9.sh)
-- [ ] [devops] Release prep: CHANGELOG.md has this goal's section for the manifest version — the
+- [x] [devops] Release prep: CHANGELOG.md has this goal's section for the manifest version — the
   release notes the release workflow would publish (the tag itself is a person's action, never a
   check); README/ARCHITECTURE upkeep is already proved by M9's check, and TRY-IT.md is dropped
   (it never existed and GOAL.md never names it) (check: v=$(sed -n 's/^version = "\([^"]*\)".*/\1/p'
