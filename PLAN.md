@@ -35,27 +35,26 @@
   to use as intended — a real program playing in the intended frontend); deepening+MVP M5–M8 gets
   [ux] #2 (Libbet plays); the M9/release-prep phase ends in the M10 release play itself.
 - **Ticket ladder (2026-12-18 reopenings + T3, all urgent)**: the reporter reopened T1/T2 and
-  filed T3. T1's red repro+fix goes first — its startup-size/layout root cause feeds the rest —
-  then T3's real-pixel rungs (kitty, then sixel/iTerm/fallback: the goal change that replaces
-  GOAL.md's half-block-only picture on capable terminals; ACCEPTANCE M4 rewritten), then T2's
-  integer-scale fallback cleanup, then T1's [ux] re-check closes the reporter's scenario. The
-  registry's 39 recorded greens only drive 160×80/80×40 ptys and do not cover the reopened
-  symptoms, so the archived `[x]` T1/T2 items are re-verified by red-first repro inside these
-  chains, not trusted.
+  filed T3. T1's red repro came back premise-false (lead ruling: the fault does not reproduce at
+  any reporter size on this tree and the program has no resize handling, so the item is now the
+  four-size ratchet, green) — the chain therefore leads with T3's real-pixel rungs (kitty, then
+  sixel/iTerm/fallback: the goal change that replaces GOAL.md's half-block-only picture on
+  capable terminals; ACCEPTANCE M4 rewritten), then T2's integer-scale fallback cleanup, then
+  T1's [ux] re-check closes the reporter's scenario. The registry's recorded greens only drive
+  160×80/80×40 ptys and did not cover the reopened symptoms, so the archived `[x]` T1/T2 items
+  were re-verified by red-first repro inside these chains, not trusted.
 
 ## Items
 
-- [ ] (T1) reproduce + fix: the reporter's reopened picture fault — in kitty/iTerm Libbet's
-  copyright screen shows solid black where the headless picture is white (lower half, right of
-  the text) and only a resize makes it right. Reproduce red-first on raw ptys at the sizes the
-  reporter tried (160×80, 180×80, 250×110, 100×40), driving it the way they did (one key at a
-  time with pauses, wait the status line, watch the copyright screen), rebuild the raw stream in
-  true VT order and compare the terminal picture against a headless `--screenshot` reference of
-  the same frame count (exact, independent reader, never our own capture), including the first
-  drawn frame before any resize; record the first divergent cell and the red trace in NOTES,
-  then fix the root cause (open candidates: startup size read before the pty size is set, first
-  layout painted before the size is known, scaled layout leaving uncovered cells). If no size
-  reproduces it, report premise-false for the lead to rule on. (check: python3
+- [ ] (T1) repro ratchet — lead ruling: the reopen's "fix" half has no target. The reopened
+  fault (copyright screen black where headless is white; a resize "fixing" it) does not
+  reproduce at any reporter size on this tree — `checks/t1_repro_sizes.py` is green at 160×80,
+  180×80, 250×110 and 100×40 (first drawn frame + settled picture, exact vs headless
+  `--screenshot`, red-proven via `T1_REPRO_SIZES_BAD=1`) — and the program has no resize
+  handling at all, so "only a resize makes it right" cannot occur in this build. What the goal
+  really needs: the ratchet stays green under every terminal-path change (the regression guard
+  for the reporter's fault class); the kitty/iTerm-specific symptom is T3's real-pixel work (T3
+  ruling), and T1 closes via its [ux] re-check after that lands. (check: python3
   checks/t1_repro_sizes.py)
 
 - [ ] (T3) kitty graphics: detect a kitty-family terminal with the protocol's documented probe
