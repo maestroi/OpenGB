@@ -126,6 +126,16 @@ impl Gb {
                     left = left.saturating_sub(20);
                     continue;
                 }
+                if was_halted {
+                    // Woke with IME off: consume the wake tick and re-loop so
+                    // the next instruction is logged before it runs (M7: the
+                    // reference logs it — tools/trace parity; without this
+                    // the post-HALT instruction executes unlogged and every
+                    // later line shifts).
+                    self.mmu.tick(4); // the timer keeps ticking while halted
+                    left = left.saturating_sub(4);
+                    continue;
+                }
             }
             if self.cpu.halted {
                 self.mmu.tick(4); // the timer keeps ticking while halted

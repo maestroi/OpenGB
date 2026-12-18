@@ -23,6 +23,11 @@ jobs:
       # means" wants the outcome runs here, and the [devops]/M9 item extends
       # this to the rest (cpu_instrs, instr_timing, reference-dmg, --info).
       - run: ./checks/fetch-test-roms.sh
+      # gameboy-doctor (MIT, Python — clone only, never run as a binary): its
+      # truth logs are outcome 1's log reference (M7). Cloned here so
+      # `cargo test --workspace` inside verify.sh actually runs the log-doctor
+      # comparison (it skips when the clone is absent).
+      - run: git clone -q --depth 1 https://github.com/robert/gameboy-doctor test-roms/gameboy-doctor
       # verify.sh = build + tests + clippy -D warnings + fmt check; each of
       # those steps was run locally and passes on this tree today.
       - run: ./verify.sh

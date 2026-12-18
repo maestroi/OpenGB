@@ -94,3 +94,13 @@ exists (see PLAN.md). The two below run today and can fail:
   uppercase-hex shape, and a hand-assembled probe ROM's link-cable byte must be
   $90 with `--log` and NOT $90 without it (LY reads $90 in log mode only).
   Seen red pre-M7a: "gb-cli: unknown flag --log" exit 1 on both tests.
+- **log-doctor** (M7): `cargo test -p gb-core --test log_doctor` — the log gb-core
+  emits through the Observer (the same path `--log` drives) must be line-for-line
+  identical to the gameboy-doctor reference logs for all 11 individual cpu_instrs
+  ROMs, until each reference runs out (doctor's own compare rules: 73-char
+  case-insensitive lines, INITIAL_STATE on line 1; the reference comes from the
+  MIT gameboy-doctor clone in git-ignored test-roms/, never recorded from our
+  output; skips when the ROMs or the clone are absent). Seen red pre-fix on
+  02-interrupts: our log skipped the post-HALT instruction (line 152035, OURS
+  PC:C371 vs TRUTH PC:C370) — the IME-off halt wake fell through to execution
+  without logging it.
