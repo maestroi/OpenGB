@@ -16,3 +16,22 @@
   from the post-boot state (PC=$0100), saving the 160×144 framebuffer as a PNG (the picture
   may still be blank) (check: cargo run -q -p gb-cli -- --headless --frames 3 --screenshot
   /tmp/opencode/m3a.png roms/dmg-acid2.gb && test -s /tmp/opencode/m3a.png)
+
+## Items
+
+- [x] [devops] CI and release pipeline near the start: `.github/workflows/ci.yml` on push + PR
+  (build, tests, clippy, fmt) and `release.yml` that on a `v*` tag builds the linux x86_64 binary
+  and publishes a GitHub Release with the CHANGELOG section as notes (the tag push itself is a
+  person's action, never a check); a fresh clone builds; the version is single-sourced in the root
+  Cargo.toml (check: rm -rf /tmp/opencode/fresh && git clone -q . /tmp/opencode/fresh && cargo
+  build --manifest-path /tmp/opencode/fresh/Cargo.toml && python3 -c "import yaml,glob;
+  fs=sorted(glob.glob('.github/workflows/*.yml')); assert fs, 'no workflows';
+  [yaml.safe_load(open(f)) for f in fs]; print('parsed:', fs)" && grep -qE 'v\*|tags'
+  .github/workflows/release.yml && echo pipeline-ok)
+- [x] M2 Info mode reads cartridges: `--info ROM` prints the title ($0134–$0143, $00-padded,
+  $0143 colour-flag case), the type by name, ROM/RAM sizes and header-checksum validity for
+  dmg-acid2, cpu_instrs and libbet; a missing file, a file too small to be a cartridge, or an
+  unsupported type each print one line and exit 1, never panic (check: ./checks/m2.sh)
+- [x] M3b The PPU draws acid2's picture: real tiles and shades appear, not a blank frame (check:
+  cargo run -q -p gb-cli -- --headless --frames 60 --screenshot /tmp/opencode/m3b.png
+  roms/dmg-acid2.gb && ! python3 checks/png.py /tmp/opencode/m3b.png | grep -q "^blank")
