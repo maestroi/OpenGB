@@ -109,3 +109,9 @@
   script's waits read LIBBET. Every test added must fail first on the pre-change tree; if the
   play behavior already exists, the gate script's own rc1→rc0 is the proof and no passing-first
   test ships (check: ./checks/m8.sh)
+
+## Items
+
+- [x] [ux] Second real use: a tester blind to the author's notes plays Libbet in the real terminal
+  like a first-time person — title, tutorial floor, rolling, jumping, the reset combo — and judges
+  whether it feels like the game its README describes, then reports (the play is the check)
