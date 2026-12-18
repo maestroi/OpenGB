@@ -55,7 +55,7 @@
 - [x] M7 Logs match Gameboy Doctor: for every individual ROM, `--log` output is identical to
   `gameboy-doctor LOGFILE cpu_instrs N` (`openloop firstdiff` shows no difference);
   gameboy-doctor is cloned and built into git-ignored `test-roms/` (check: ./checks/m7.sh)
-- [ ] M8a Libbet boots to its title screen in the terminal (check: printf 'wait Libbet\nkey
+- [ ] M8a Libbet boots to its title screen in the terminal (check: printf 'wait LIBBET\nkey
   Escape\nended\n' | openloop play --size 160x80 -- cargo run -q -p gb-cli -- roms/libbet.gb) —
   title text as the ROM prints it; the literal is adjusted if the title reads differently
 - [ ] M8 Libbet plays in terminal (MVP): title screen then the tutorial floor "Closet" with

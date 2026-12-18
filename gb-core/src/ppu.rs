@@ -105,7 +105,7 @@ impl Ppu {
         } else {
             3
         };
-        let stat = (mmu.io_get(0x41) & 0b1111_0000) | (u8::from(lyc_eq) << 2) | mode;
+        let stat = (mmu.io_get(0x41) & 0b1111_1000) | (u8::from(lyc_eq) << 2) | mode;
         mmu.io_set(0x41, stat);
         mmu.io_set(0x44, nly);
         // Interrupts for the new line: VBlank sets IF bit 0 at LY==144; STAT

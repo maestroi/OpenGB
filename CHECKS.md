@@ -104,3 +104,11 @@ exists (see PLAN.md). The two below run today and can fail:
   02-interrupts: our log skipped the post-HALT instruction (line 152035, OURS
   PC:C371 vs TRUTH PC:C370) — the IME-off halt wake fell through to execution
   without logging it.
+- **libbet-title** (M8a): `cargo test -p gb-core --test libbet_title` — runs the
+  real Libbet ROM 300 frames headless and asserts the 160×144 framebuffer is no
+  longer one uniform shade (the title's shapes must appear). Pins the STAT
+  interrupt-select mask: ppu.rs end_line recomputed STAT with a `0b1111_0000`
+  mask that cleared bit 3 (Mode 0/HBlank select, Pan Docs FF41), so Libbet's
+  `STAT=$08`-enabled STAT interrupt never set IF bit 1 and the CPU halted forever
+  on a white screen. Seen red pre-fix ("framebuffer is uniform (1 shade)"), green
+  after the mask preserves bits 3–7.
