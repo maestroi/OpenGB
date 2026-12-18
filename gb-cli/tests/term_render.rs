@@ -107,15 +107,36 @@ fn screen_text_carries_the_status_line() {
         "status line must show the title"
     );
     assert_eq!(text.lines().count(), 73, "72 picture rows + 1 status row");
-    // Every line exactly 160 cells, none ending in a trimmable ASCII space
-    // (tmux's capture would shrink the frame otherwise).
+    // Every line exactly 160 VISIBLE cells, none ending in a trimmable ASCII
+    // space (tmux's capture would shrink the frame otherwise). Escape
+    // sequences are not cells — counting them as cells is what left rows with
+    // SGR short of 160 cells, so their tails kept stale content (T1).
     for (i, line) in text.lines().enumerate() {
         let line = if i == 0 {
             line.strip_prefix("\x1b[H").unwrap_or(line)
         } else {
             line
         };
-        assert_eq!(line.chars().count(), 160, "line {i} is not 160 cells");
+        assert_eq!(visible_cells(line), 160, "line {i} is not 160 cells");
         assert!(!line.ends_with(' '), "line {i} ends with a space");
     }
+}
+
+/// Characters a terminal shows: bytes outside SGR escape sequences
+/// (ESC ... m, the only escapes screen_text emits).
+fn visible_cells(line: &str) -> usize {
+    let mut n = 0;
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            for c2 in chars.by_ref() {
+                if c2 == 'm' {
+                    break;
+                }
+            }
+        } else {
+            n += 1;
+        }
+    }
+    n
 }

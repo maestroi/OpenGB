@@ -60,64 +60,88 @@ pub fn half_block_chars(frame: &[u8]) -> Vec<char> {
 }
 
 /// One full frame of terminal output: cursor home, the 72 picture rows with
-/// their truecolors (SGR emitted only when the colour changes), then the
-/// status line. No clear-screen: callers redraw in place, every frame (a
-/// per-frame clear would flicker). Every line is padded to exactly 160 cells
-/// with NBSPs: tmux's capture trims trailing ASCII spaces, which would shrink
-/// the decoded frame below 160 columns and drop an all-white last row; NBSPs
-/// are invisible and decode as unlit, exactly like the spaces they replace.
+/// their truecolors, then the status line. No clear-screen: callers redraw in
+/// place, every frame (a per-frame clear would flicker). Every cell — lit or
+/// not — carries the colours its glyph must paint, emitted whenever they
+/// differ from what we last emitted: the terminal's SGR state persists across
+/// frames, so a cell that emits nothing inherits the previous cell's colours
+/// (an unlit cell paints its bg — a white cell inheriting a dark bg is T1's
+/// black bar). Every line is padded to exactly 160 cells with NBSPs: tmux's
+/// capture trims trailing ASCII spaces, which would shrink the decoded frame
+/// below 160 columns and drop an all-white last row; NBSPs are invisible and
+/// decode as unlit, exactly like the spaces they replace. The padding counts
+/// visible cells, not chars — escape sequences are not cells (counting them
+/// left rows short of 160 cells, so their tails kept the previous frame's
+/// content: T1's smeared text).
 pub fn screen_text(frame: &[u8], title: &str) -> String {
     let chars = half_block_chars(frame);
     let mut lines: Vec<String> = Vec::with_capacity(PICTURE_ROWS + 1);
     let mut fg: Option<(u8, u8, u8)> = None;
     let mut bg: Option<(u8, u8, u8)> = None;
     for y in 0..PICTURE_ROWS {
-        let mut row = String::with_capacity(W * 3);
+        let mut row = String::with_capacity(W * 4);
         for x in 0..W {
             let top = frame[2 * y * W + x];
             let bot = frame[(2 * y + 1) * W + x];
             let c = chars[y * W + x];
-            if c == ' ' {
-                row.push(' ');
-                continue;
-            }
-            // fg = the pixel the glyph paints, bg = the other half
-            let (f, b) = match c {
-                '▀' => (top, bot),
-                '▄' => (bot, top),
-                _ => (top, top), // █ fills the cell with one colour
+            // fg = the colour the glyph paints, bg = the half the glyph
+            // leaves to the background (a space paints only its bg).
+            let (cf, cb) = match c {
+                ' ' => (fg.unwrap_or(SHADES[0]), SHADES[0]),
+                '▀' => (SHADES[(top & 3) as usize], SHADES[(bot & 3) as usize]),
+                '▄' => (SHADES[(bot & 3) as usize], SHADES[(top & 3) as usize]),
+                _ => (SHADES[(top & 3) as usize], SHADES[(bot & 3) as usize]),
             };
-            let cf = SHADES[(f & 3) as usize];
-            let cb = SHADES[(b & 3) as usize];
-            if fg != Some(cf) || bg != Some(cb) {
-                let _ = write!(
-                    row,
-                    "\x1b[38;2;{};{};{}m\x1b[48;2;{};{};{}m",
-                    cf.0, cf.1, cf.2, cb.0, cb.1, cb.2
-                );
+            if fg != Some(cf) {
+                let _ = write!(row, "\x1b[38;2;{};{};{}m", cf.0, cf.1, cf.2);
                 fg = Some(cf);
+            }
+            if bg != Some(cb) {
+                let _ = write!(row, "\x1b[48;2;{};{};{}m", cb.0, cb.1, cb.2);
                 bg = Some(cb);
             }
             row.push(c);
         }
+        pad_row(&mut row);
         lines.push(row);
     }
-    lines.push(format!(
-        "{title}  arrows: d-pad  X: A  Z: B  Enter: Start  Backspace: Select  Esc/q: quit"
-    ));
     let mut s = String::with_capacity(W * (PICTURE_ROWS + 2) * 6);
     s.push_str("\x1b[H");
+    // The status line on an explicit readable black-on-white — never the
+    // picture's last colours (T1's garbled status).
+    if fg != Some(SHADES[3]) || bg != Some(SHADES[0]) {
+        let _ = write!(s, "\x1b[38;2;0;0;0m\x1b[48;2;255;255;255m");
+    }
     for (i, line) in lines.iter().enumerate() {
         if i > 0 {
             s.push_str("\r\n");
         }
-        let trimmed = line.trim_end_matches(' ');
-        s.push_str(trimmed);
-        for _ in trimmed.chars().count()..W {
-            s.push('\u{a0}');
-        }
+        s.push_str(line);
     }
+    s.push_str("\r\n");
+    let mut status =
+        format!("{title}  arrows: d-pad  X: A  Z: B  Enter: Start  Backspace: Select  Esc/q: quit");
+    pad_row(&mut status);
+    // The status line holds exactly 160 visible cells too (no escapes in it,
+    // so chars() counts cells): a capture row never shrinks below the frame.
+    for _ in status.chars().count()..W {
+        status.push('\u{a0}');
+    }
+    s.push_str(&status);
     s
+}
+
+/// Trailing ASCII spaces become NBSPs (tmux's capture trims spaces; NBSPs are
+/// invisible and decode as unlit, exactly like the spaces they replace), so
+/// the row holds exactly 160 visible cells. The row's last ' ' cell emitted
+/// bg=white, so the NBSPs inherit white.
+fn pad_row(row: &mut String) {
+    let keep = row.trim_end_matches(' ').len();
+    let pad = row.len() - keep;
+    row.truncate(keep);
+    for _ in 0..pad {
+        row.push('\u{a0}');
+    }
 }
 
 /// Run the game in the terminal until Esc or q. The terminal is left as it

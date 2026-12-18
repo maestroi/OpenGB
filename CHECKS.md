@@ -125,3 +125,13 @@ exists (see PLAN.md). The two below run today and can fail:
   instead of a bare "no ROM given". Seen red pre-change: "gb-cli: unknown flag
   --help" / "unknown flag --version" exit 1, and the no-args message "gb-cli:
   no ROM given" with no hint.
+- **t1-term** (T1): `cargo test -p gb-cli --test t1_term` — drives the real
+  binary on a raw 160×80 pty the way the reporter did (wait the status line,
+  watch the copyright screen settle, Enter into the floor), rebuilds the raw VT
+  stream in true VT order (SGR before glyph, \x1b[H homes, an unlit cell paints
+  the current bg), and compares the 160×144 shade image against a headless
+  `--screenshot` reference of the same frame count via `checks/png.py cmp`
+  (exact values, independent reader); Enter must change the picture. Seen red
+  on the pre-fix term.rs: "DIFF 382 pixels … black-over-white 382,
+  white-over-black 0" (first divergent cell row 66 col 31, terminal #000000
+  vs headless #FFFFFF); green after: "identical".

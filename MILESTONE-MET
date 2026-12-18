@@ -1,4 +1,4 @@
-check: /home/openloop/.local/bin/openloop gate 'plan M8 Libbet plays in terminal (MVP) — rework the MVP gate as a'
-gate: every acceptance check passes   (rc0; the same gate was rc1 at the DONE claim)
-./checks/m8.sh: play: 18 steps passed / lookshape: ok (160x144 frame, 1 shape(s) >= 64 rows) / m8: ok   (rc0)
+check: cargo test -p gb-cli --test t1_term
+test terminal_picture_equals_the_headless_picture ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.10s
 ./verify.sh: verify.sh: all checks passed.   (rc0)
