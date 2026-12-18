@@ -69,7 +69,7 @@
   script's waits read LIBBET. Every test added must fail first on the pre-change tree; if the
   play behavior already exists, the gate script's own rc1→rc0 is the proof and no passing-first
   test ships (check: ./checks/m8.sh)
-- [ ] [ux] Second real use: a tester blind to the author's notes plays Libbet in the real terminal
+- [x] [ux] Second real use: a tester blind to the author's notes plays Libbet in the real terminal
   like a first-time person — title, tutorial floor, rolling, jumping, the reset combo — and judges
   whether it feels like the game its README describes, then reports (the play is the check)
 - [ ] M9 CI, release and README: ci.yml runs build/tests/clippy/fmt plus outcomes 1–3 and 5
