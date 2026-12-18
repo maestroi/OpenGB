@@ -1,0 +1,32 @@
+# DONE — gb-cli goal met (claimed 2026-12-18, tree 9241c92)
+
+## Fresh run this session (the evidence script — not part of the loop's recorded set)
+- `./verify.sh` → "verify.sh: all checks passed." rc0 (build + workspace tests + clippy -D warnings + fmt on the current tree)
+
+## Recorded acceptance checks stand in (36 pass; no source changed since they were recorded)
+Source-identity proof: last commit touching source/tests/checks/roms is ebf738f (TRY-IT); `git diff 029883a..HEAD` → NOTES.md/PLAN.md/PLAN-archive.md only; working tree clean. Never re-ran a recorded pass; the DONE gate re-runs all.
+
+- `./checks/fetch-test-roms.sh --check` → 14 ROMs/references sha1-verified (recorded green)
+- `python3 checks/test_png.py` → green; `python3 checks/test_lookgate.py && python3 checks/test_lookshape.py` → green
+- `cargo test -p gb-core --test cartridge` → green; `cargo test -p gb-cli --test info` → green (DMG-ACID2/ROM ONLY 32 KiB, CPU_INSTRS/MBC1 64 KiB, LIBBET/ROM ONLY, all `checksum: ok`; missing/too-small/unsupported one line + rc1)
+- `cargo test -p gb-cli --test ppu_reference` → screenshot `identical` to test-roms/reference-dmg.png at 600 frames (GOAL outcome 3, pixel-for-pixel)
+- `cargo test -p gb-cli --test term_render` → green; `cargo test -p gb-cli --test term_mode` → green (one line naming 160x73); `cargo test -p gb-core --test joypad` → green
+- `cargo test -p gb-cli --test individual` → all 11 Blargg ROMs print `Passed` (GOAL outcome 1)
+- `cargo test -p gb-cli --test all_in_one` → 11 `NN:ok` markers + last line `Passed all tests` (GOAL outcome 1 literal `--headless --serial`)
+- `cargo test -p gb-cli --test instr_timing` → exact last line `Passed` (GOAL outcome 2)
+- `cargo test -p gb-cli --test log_flag` → green (doctor line shape; LY reads $90 in `--log` mode only)
+- `cargo test -p gb-core --test log_doctor` → 11 individual logs line-for-line match gameboy-doctor; `./checks/m7.sh` → "m7: ok (11 logs matched gameboy-doctor)", evidence m7.txt ends "Your logs matched mine for all 7427500 lines" (GOAL outcome 1 log clause)
+- `cargo test -p gb-core --test libbet_title` → green; `cargo test -p gb-cli --test help` → 3 passed (`--help`, `--version` = manifest 0.1.0, no-args hint)
+- `./checks/m1.sh`, `./checks/m2.sh` → green; m3a screenshot non-empty; fresh-clone workflow YAML parse + `v*` trigger → "pipeline-ok"; m3b non-blank
+- `./checks/m3.sh` → "identical / m3: ok"; `./checks/m4.sh` → "play: 9 steps passed / lookgate: ok (23040 of 23040 agree, 100.0%) / m4: ok"
+- `./checks/fetch-test-roms.sh && … 01-special.gb | grep -q Passed` → green; all-11-individuals serial loop → "all-11 loop rc=0"; `./checks/m5.sh` → "m5: ok" rc0; `./checks/m6.sh` → tail `Passed`
+- m7a inline doctor-regex check on `--log` acid2 → green
+- `./checks/m8.sh` → "play: 18 steps passed / lookshape: ok (160x144 frame, 1 shape(s) >= 64 rows) / m8: ok" rc0, re-greened 12:00 after the 11:46 DONE red (probabilistic RANDOMIZE_SEED roll gate, ruled: product correct, gate unweakened; GOAL outcome 4 — MVP, Libbet played in the terminal)
+- `./checks/m9.sh` → "m9: ok" (outcomes 1–3/5 run headless in CI; `--info` ×3; version match) (GOAL outcome 5 + Done-means CI/README)
+- changelog item check → "changelog-ok" (release notes for 0.1.0)
+- M10 release play (fresh clone → release build → `openloop play` libbet → rest≠roll → lookshape 64) → green with a temporary local release tag; the `v*` tag/published Release is a person's action (standing ruling), suggested v0.1.0
+- try-it item check (GOAL.md..TRY-IT.md ancestry) → rc0; TRY-IT.md covers all 5 GOAL outcomes from real runs
+
+## GOAL.md "Success looks like"
+1. CPU ✓ (all-in-one `Passed all tests` + 11 individuals `Passed` + doctor-matching logs) — 2. Timing ✓ (`Passed`) — 3. Graphics ✓ (pixel-identical to reference-dmg.png; same picture in terminal, 23040/23040) — 4. Real game ✓ (Libbet boots, floor, roll/jump, reset combo, played in terminal) — 5. `--info` ×3 ✓ (titles/types, all checksums ok).
+Done means: CI on push+PR ✓ (ci.yml runs outcomes 1–3/5), release proved locally ✓ (workflows parse, version match; tag = person's action), README ✓ (install/keys/--info/headless/types).
