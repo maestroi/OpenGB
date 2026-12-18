@@ -238,3 +238,20 @@
 - [x] [ux] re-check: checks/t1_ux.py absent (rc2 "No such file or directory", git log --all
   empty) — steps that showed it: ls checks/t1_ux.py; python3 checks/t1_ux.py;
   git log --all -- checks/t1_ux.py
+
+## Items
+
+- [x] M10 [ux] Release play: a fresh tester, blind to the author's notes, installs the product the
+  way the README says and uses it like a first-time person (plays it), and judges whether it is
+  what such a person expects — the check drives that install-and-play itself: a fresh clone builds
+  the release binary, it boots Libbet to the status line, Enter reaches the Closet floor, Up rolls
+  the marble (the capture differs), the capture is the real floor, Esc quits clean (check: rm -rf
+  /tmp/opencode/m10 && git clone -q . /tmp/opencode/m10 && cargo build --release --manifest-path
+  /tmp/opencode/m10/Cargo.toml && printf 'wait LIBBET\nsleep 9\nkey Enter\nsleep 3\nscreen
+  /tmp/opencode/m10.rest.txt\nkey Up\nsleep 1\nscreen /tmp/opencode/m10.roll.txt\nkey Escape\nended\n'
+  | openloop play --size 160x80 --pace 0 -- /tmp/opencode/m10/target/release/gb-cli
+  /tmp/opencode/m10/roms/libbet.gb && ! cmp -s /tmp/opencode/m10.rest.txt
+  /tmp/opencode/m10.roll.txt && head -72 /tmp/opencode/m10.roll.txt >
+  /tmp/opencode/m10.game.txt && openloop look /tmp/opencode/m10.game.txt -o
+  /tmp/opencode/m10.look.png > /tmp/opencode/m10.look.txt 2>&1 && python3 checks/lookshape.py
+  /tmp/opencode/m10.look.txt 64)
