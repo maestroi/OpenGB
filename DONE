@@ -1,0 +1,18 @@
+# DONE — gb-cli goal met (evidence)
+
+## Ran this lead session
+- try-it check (the only never-run check; the cause of the last DONE failure):
+  `sh -c 'g=$(git log -1 --format=%H -- GOAL.md); t=$(git log -1 --format=%H -- TRY-IT.md); test -n "$t" && { test -z "$g" || git merge-base --is-ancestor "$g" "$t"; }'` → rc 0 (TRY-IT.md present, GOAL.md unchanged since its last commit).
+
+## Loop-recorded results (35 pass; they stand in — a pass is never re-run)
+- `./verify.sh` → "verify.sh: all checks passed." (QA-PASS entries, NOTES.md).
+- Milestone scripts all ok: m3 (acid2 screenshot `identical` to reference-dmg.png), m4 (terminal play, 23040/23040 look), m5 (cpu_instrs all-in-one "Passed all tests" + all 11 individuals "Passed"), m6 (instr_timing "Passed"), m7 ("11 logs matched gameboy-doctor"), m8 (Libbet title→floor→roll, lookshape ok), m9 (CI/release/README local proof), m10 (release play gate, "every acceptance check passes", 7/7 recorded).
+- GOAL "Success looks like" 1–5 met by recorded real output (NOTES QA-PASS entries M5/M6/M7/M9/M10).
+
+## Prior DONE failures, both fixed
+- 10:35 M10 roll gate: probabilistic by game design (RANDOMIZE_SEED seeds the floor by the vblank counter; keys delivered — attribution settled, NOTES [m10-regression]); gate unchanged, green 7/7 + 3/3 on this tree since.
+- 11:17 TRY-IT.md missing/older than GOAL.md: written at ebf738f, check rc0 (above).
+
+Release: local proof per Rulings (release workflow exists/parses, fresh clone builds,
+`--version` prints the manifest 0.1.0); the `v*` tag / GitHub Release are a person's
+action (suggested v0.1.0), so no check requires one.
