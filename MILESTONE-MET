@@ -1,5 +1,8 @@
-check: cargo test -p gb-cli --test kitty_graphics
-test kitty_probe_gets_real_pixel_frames_matching_headless ... ok
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
-frames=150: 640x576 image vs headless 4x-upscaled screenshot: diff 0 px (.git/openloop-evidence/kitty_graphics.txt)
-./verify.sh: all checks passed. | python3 checks/t1_repro_sizes.py: ok — all 4 sizes match
+check: cargo test -p gb-cli --test gfx_alt
+test plain_pty_keeps_the_half_block_path ... ok
+test sixel_query_answered_gets_sixel_frames_matching_headless ... ok
+test iterm_capabilities_gets_osc1337_frames_matching_headless ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.72s
+sixel: frames=151, "160x146 sixel picture vs headless screenshot: 0 px differ (shade map, exact)" (.git/openloop-evidence/gfx_alt_sixel.txt)
+iterm: frames=150, "160x144 OSC 1337 PNG vs headless screenshot: 0 px differ (exact)" (.git/openloop-evidence/gfx_alt_iterm.txt)
+./verify.sh: all checks passed. | python3 checks/t1_repro_sizes.py: ok — all 4 sizes match | cargo test --test kitty_graphics: 1 passed
