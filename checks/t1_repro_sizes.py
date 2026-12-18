@@ -35,11 +35,17 @@ def snap(rgb):
 
 
 def layout(cols, rows):
-    """The documented scale-to-fit rule (term.rs layout): 1:1 at >=160x73,
-    smaller windows shrink the picture keeping the Game Boy's shape."""
+    """The integer-scale rule (term.rs layout, T2 reopen): the largest
+    picture that fits at a whole-number scale s in {1,2,4,8} — each divides
+    160 and 72 evenly, so every block is the same size; 1:1 at >=160x73,
+    centred. Windows under 20x10 keep the clamped fractional fit."""
     if cols < 1 or rows < 2:
         return None
     avail = rows - 1
+    for s in (1, 2, 4, 8):
+        pw, pr = 160 // s, 72 // s
+        if pw <= cols and pr <= avail:
+            return pw, pr, (cols - pw) // 2
     num, den = (cols, 160) if cols * 72 <= avail * 160 else (avail, 72)
     pw = max(1, 160 * num // den)
     pr = max(1, 72 * num // den)

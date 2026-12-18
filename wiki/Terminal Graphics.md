@@ -37,6 +37,18 @@ NOTES.md [t3] for history.
   `plain_pty_keeps_the_half_block_path` asserts half-block glyphs and no APC
   `a=T` / DCS sixel / `File=` output; `checks/t1_repro_sizes.py` stays green.
 
+## Half-block scale (T2 reopen, verified)
+- `layout()` picks the largest picture that fits at a whole-number scale
+  s ∈ {1,2,4,8} (each divides 160 and 72 evenly → uniform blocks, centred);
+  windows under 20×10 keep the clamped fractional fit so no size is refused.
+  **Verified** — `cargo test -p gb-cli --test t2_sizes`: "3 passed" (rebuilt
+  picture == headless s-downscale, exact RGB, at 250×110/180×80/100×40);
+  red on the fractional-scale binary: "diff 2241 / 1390 / 436 px";
+  `python3 checks/t1_repro_sizes.py`: "ok — all 4 sizes".
+- ruled out: fractional scale-to-fit as the fallback rule — the reopen's
+  blotches (250×110 drew 242 cols), scattered dots (180×80 drew a 175×158
+  upscale) and white strip (100×40 drew 86 cols) are its uneven blocks.
+
 ## Open / theory
 - theory: real iTerm2 stacks inline images (home keeps the anchor, images
   persist); no macOS box here to test — the check judges the data, not iTerm2.

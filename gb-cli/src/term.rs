@@ -1,7 +1,9 @@
 //! term.rs — the terminal frontend (M4 + T2 + T3): raw mode, the picture drawn
-//! with half-block characters (two Game Boy rows per terminal row), scaled to
-//! fit the terminal window keeping the Game Boy's shape (1:1 at ≥160×73 —
-//! T2's goal change replaces the old one-line "needs 160×73" refusal), a
+//! with half-block characters (two Game Boy rows per terminal row) at a
+//! whole-number scale that fits the window, centred (1:1 at ≥160×73 — T2's
+//! goal change replaces the old one-line "needs 160×73" refusal; T2's reopen
+//! replaces the fractional scale-to-fit with integer scales, so every window
+//! size shows an even picture), a
 //! status line with the cartridge title and the keys, and the key map
 //! (arrows = Control Pad, X = A, Z = B, Enter = Start, Backspace = Select;
 //! Esc or q quits). GOAL.md "How a person uses it", as rewritten by TICKETS T2.
@@ -35,26 +37,38 @@ use gb_core::mmu::{BTN_A, BTN_B, BTN_DOWN, BTN_LEFT, BTN_RIGHT, BTN_SELECT, BTN_
 use crate::graphics;
 pub use crate::graphics::SHADES;
 
-/// Scale-to-fit layout (T2): the picture scales to the terminal window
-/// keeping the Game Boy's 160×144 shape — 1:1 at ≥160×73, smaller terminals
-/// shrink it (80×40 → an 80×72 GB-pixel picture in 80×36 cells). The status
-/// line takes one row below the picture; the picture is centred horizontally.
+/// Integer-scale layout (T2 reopen): the largest picture that fits at a
+/// whole-number scale — s ∈ {1,2,4,8}, each dividing 160 and 72 evenly, so
+/// every output block is the same size (even patterns: no blotches at
+/// 250×110, no scattered dots at 180×80, no white strip at 100×40). 1:1 at
+/// ≥160×73; the picture is centred horizontally; the status line takes one
+/// row below it. A window too small for even s=8 (under 20×10) keeps the old
+/// clamped fractional layout, so even a 1×2 terminal draws.
 pub struct Layout {
     pub pic_cols: usize, // picture width in GB pixels (= terminal cells)
     pub pic_rows: usize, // picture height in terminal rows (2 GB rows each)
     pub off_x: usize,    // leading margin cells
 }
 
-/// The layout for a cols×rows terminal: scale = min(cols/160, (rows-1)/72),
-/// floored to whole cells. None only when nothing drawable remains (no column
-/// or no picture row + status row); a 1×2 terminal still draws (a clamped
-/// 1-cell picture), so no usable size is refused.
+/// The layout for a cols×rows terminal: the smallest s ∈ {1,2,4,8} whose
+/// 160/s × 72/s picture fits (cols × rows-1), centred. None only when
+/// nothing drawable remains (no column or no picture row + status row).
 pub fn layout(cols: u16, rows: u16) -> Option<Layout> {
     if cols < 1 || rows < 2 {
         return None;
     }
     let (cols, avail) = (cols as u64, rows as u64 - 1);
-    // width-limited when cols/160 <= (rows-1)/72, i.e. cols*72 <= avail*160
+    for s in [1u64, 2, 4, 8] {
+        let (pc, pr) = (160 / s, 72 / s);
+        if pc <= cols && pr <= avail {
+            return Some(Layout {
+                pic_cols: pc as usize,
+                pic_rows: pr as usize,
+                off_x: ((cols - pc) / 2) as usize,
+            });
+        }
+    }
+    // No even scale fits: clamp the fractional fit so the picture still draws.
     let (num, den) = if cols * 72 <= avail * 160 {
         (cols, 160u64)
     } else {

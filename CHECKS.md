@@ -193,3 +193,14 @@ exists (see PLAN.md). The two below run today and can fail:
   no iTerm detection"); mid-development the unclaimed-pixel compare caught a
   real encoder fault — the RLE path wrote the sixel char's decimal code
   (`!160126`) instead of the char (`!160~`); green: "3 passed".
+- **t2-sizes** (T2 reopen): `cargo test -p gb-cli --test t2_sizes` — the real
+  binary on raw ptys at the reporter's reopened sizes (250×110, 180×80,
+  100×40): the rebuilt picture (true-VT-order rebuild of the raw stream) must
+  equal a headless `--screenshot` of the same frame count downscaled by the
+  integer-scale rule (largest whole-number scale s ∈ {1,2,4,8} that fits,
+  uniform s×s blocks, darkest per channel; exact RGB, independent reader,
+  never our own capture), with no unpainted cells inside the picture and a
+  readable status row. Seen red on the pre-fix binary (fractional scale):
+  "250x110 … diff 2241 px / 180x80 … diff 1390 px / 100x40 … diff 436 px";
+  green after: "3 passed". `python3 checks/t1_repro_sizes.py` stays green
+  under the new rule in the same increment ("ok — all 4 sizes").
