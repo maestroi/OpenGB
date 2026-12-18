@@ -3,8 +3,8 @@
 ## Where things live
 - Cargo workspace `gb-core` + `gb-cli`; root `Cargo.toml` `[workspace.package]` single-sources the version, members use `version.workspace = true`. CHANGELOG.md `## <ver>` is the release-notes section.
 - `gb-core/src/`: `cartridge.rs` (header: title $0134–$0143 incl. $0143 colour flag, type, sizes, $014D checksum), `cpu.rs` + `cpu/alu.rs` + `cpu/shifts.rs`, `mmu.rs` (map + DMG I/O; IF is $FF0F, IE is $FFFF; $FF44 reads $90 only in log mode), `ppu.rs` (LY tracking, render at line end, STAT mask `0b1111_1000`), `gb.rs` (post-boot state, 70224 cycles/frame, per-instruction DIV/TIMA tick, 4-cycle halt-wake re-loop; Observer log: line logged BEFORE the interrupt check, ISR's first instruction never logged, nothing while halted).
-- `gb-cli/src/`: `main.rs` (hand-rolled arg parse; `die()` = one line `gb-cli: msg` on stderr, exit 1), `term.rs` (terminal UI), `lib.rs`.
-- Tests: `gb-core/tests/*` (cartridge honors `GB_TEST_ROM=<file>`; `log_doctor.rs` implements doctor's compare rules: 73-char case-insensitive, INITIAL_STATE line 1, reference-exhausted = SUCCESS, stops at the reference's end), `gb-cli/tests/*` (cli, info, serial, individual, all_in_one, instr_timing, ppu_reference, log_flag, term_mode, term_render).
+- `gb-cli/src/`: `main.rs` (hand-rolled arg parse: --info/--headless/--frames/--screenshot/--serial/--log/--help/--version; no args → `no ROM given — run \`gb-cli --help\` for usage`; `die()` = one line `gb-cli: msg` on stderr, exit 1), `term.rs` (terminal UI), `lib.rs`.
+- Tests: `gb-core/tests/*` (cartridge honors `GB_TEST_ROM=<file>`; `log_doctor.rs` implements doctor's compare rules: 73-char case-insensitive, INITIAL_STATE line 1, reference-exhausted = SUCCESS, stops at the reference's end), `gb-cli/tests/*` (cli, info, help, serial, individual, all_in_one, instr_timing, ppu_reference, log_flag, term_mode, term_render).
 - `checks/m1.sh`…`m9.sh`: exit 0 exactly when the ACCEPTANCE milestone is met; none may require a person's tag/release/merge.
 - `checks/fetch-test-roms.sh [--check]`: sha1-verifies/downloads the 14 test files into git-ignored `test-roms/` (TABLE holds percent-encoded URLs — individual ROM names contain spaces/commas). `roms/dmg-acid2.gb` + `roms/libbet.gb` are committed with `roms/LICENSES.md`; Blargg ROMs are never committed.
 - `checks/png.py`: `png.py F` → blank/notblank WxH; `png.py shades F`; `png.py cmp A B` → identical/DIFF n. `checks/lookgate.py` (strict X==Y gate on `openloop look` output), `checks/lookshape.py` (structural gate; m8 uses 64 rows). Each has a `test_*.py`.
@@ -16,7 +16,8 @@
 - Gate: `./verify.sh` → "verify.sh: all checks passed."
 - `cargo test --workspace`; one suite: `cargo test -p gb-cli --test individual`; red probe: `GB_TEST_ROM=/tmp/corrupt.gb cargo test -p gb-core --test cartridge`.
 - Picture: `cargo run -q -p gb-cli -- --headless --frames 600 --screenshot /tmp/opencode/x.png roms/dmg-acid2.gb` then `python3 checks/png.py cmp /tmp/opencode/x.png test-roms/reference-dmg.png` → identical.
-- ROM ground truth: `./checks/fetch-test-roms.sh && cargo run -q -p gb-cli -- --headless --serial test-roms/cpu_instrs/individual/01-special.gb | grep -q Passed`; gameboy-doctor: `gameboy-doctor LOG cpu_instrs N` (truth logs in-repo).
+- ROM ground truth: `./checks/fetch-test-roms.sh && cargo run -q -p gb-cli -- --headless --serial test-roms/cpu_instrs/individual/01-special.gb | grep -q Passed`; result strings via `strings` are ground truth (cpu_instrs ends "Passed all tests", individuals/instr_timing end "Passed"); gameboy-doctor: `gameboy-doctor LOG cpu_instrs N` (truth logs in-repo).
+- CLI smoke: `cargo run -q -p gb-cli -- --info roms/dmg-acid2.gb` (title/type/size/checksum), `--help` (usage), `--version` → "gb-cli 0.1.0" (= root Cargo.toml).
 - CPU debug: diff `tools/trace` output against the reference log, first divergence with `openloop firstdiff A B`.
 - Terminal UI: `openloop play [--size 160x80] -- CMD ... < SCRIPT` per TOOLS.md; never hand-rolled tmux/sleep loops.
 - Evidence: `$(git rev-parse --git-dir)/openloop-evidence/<check>.png` / `.txt`, overwritten each run, never numbered copies.
@@ -48,4 +49,5 @@
 - `target/release/gb-cli` can be a stale pre-feature artifact while target/debug/cargo-run is current — rebuild per README before trusting a release binary.
 - Fresh-clone checks (m9.sh) must run `/tmp/opencode/fresh/target/debug/gb-cli` and grep ci.yml for the outcome runs (cpu_instrs, instr_timing, reference-dmg, --info) — checking local target/ gives false results.
 - openloop `wait` is case-sensitive: wait for the cart title exactly (`wait LIBBET`, not `Libbet`).
-- ROM result strings via `strings` are ground truth: "Passed all tests" for cpu_instrs, "Passed" for individuals/instr_timing.
+- m8's reset combo (A+B+Select+Start) needs `openloop play --pace 0`: at the default 100 ms pace the four keypresses space past the 250 ms hold window and never register as a combo.
+- libbet d-pad taps in the first seconds after Start were observed dead (attribution unverified: game intro lock vs a tap race); m8.sh's +3 s roll passes — reproduce before chasing an "emulator d-pad bug".
