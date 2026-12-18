@@ -38,11 +38,6 @@
 ## Items
 
 
-- [x] [devops] Release prep: CHANGELOG.md has this goal's section for the manifest version — the
-  release notes the release workflow would publish (the tag itself is a person's action, never a
-  check); README/ARCHITECTURE upkeep is already proved by M9's check, and TRY-IT.md is dropped
-  (it never existed and GOAL.md never names it) (check: v=$(sed -n 's/^version = "\([^"]*\)".*/\1/p'
-  Cargo.toml | head -1) && test -n "$v" && grep -qE "^#+ .*$v" CHANGELOG.md && echo changelog-ok)
 - [x] M10 [ux] Release play: a fresh tester, blind to the author's notes, installs the product the
   way the README says and uses it like a first-time person (plays it), and judges whether it is
   what such a person expects — the check drives that install-and-play itself: a fresh clone builds

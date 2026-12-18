@@ -186,3 +186,11 @@
   small' && head -36 /tmp/opencode/t2.txt > /tmp/opencode/t2.game.txt && openloop look
   /tmp/opencode/t2.game.txt -o /tmp/opencode/t2.png > /tmp/opencode/t2.look.txt 2>&1 && grep
   -q 'frame 80x72' /tmp/opencode/t2.look.txt && grep -qE '^[[:space:]]+[0-9]+x[0-9]+ #' /tmp/opencode/t2.look.txt)
+
+## Items
+
+- [x] [devops] Release prep: CHANGELOG.md has this goal's section for the manifest version — the
+  release notes the release workflow would publish (the tag itself is a person's action, never a
+  check); README/ARCHITECTURE upkeep is already proved by M9's check, and TRY-IT.md is dropped
+  (it never existed and GOAL.md never names it) (check: v=$(sed -n 's/^version = "\([^"]*\)".*/\1/p'
+  Cargo.toml | head -1) && test -n "$v" && grep -qE "^#+ .*$v" CHANGELOG.md && echo changelog-ok)
