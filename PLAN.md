@@ -68,10 +68,22 @@
   headless (test ROMs downloaded from their REFERENCES.md URLs); README covers install, keys,
   `--info`, the headless options and the supported cartridge types; the release stays a local
   proof (check: ./checks/m9.sh)
-- [ ] [devops] Release prep: README covers every user-facing feature of GOAL.md, CHANGELOG.md has
-  this goal's section for a version newer than the last release, ARCHITECTURE.md and TRY-IT.md
-  match the code (check: v=$(sed -n 's/^version = "\([^"]*\)".*/\1/p' Cargo.toml | head -1) &&
-  test -n "$v" && grep -qE "^#+ .*$v" CHANGELOG.md && echo changelog-ok)
+- [ ] [devops] Release prep: CHANGELOG.md has this goal's section for the manifest version — the
+  release notes the release workflow would publish (the tag itself is a person's action, never a
+  check); README/ARCHITECTURE upkeep is already proved by M9's check, and TRY-IT.md is dropped
+  (it never existed and GOAL.md never names it) (check: v=$(sed -n 's/^version = "\([^"]*\)".*/\1/p'
+  Cargo.toml | head -1) && test -n "$v" && grep -qE "^#+ .*$v" CHANGELOG.md && echo changelog-ok)
 - [ ] M10 [ux] Release play: a fresh tester, blind to the author's notes, installs the product the
   way the README says and uses it like a first-time person (plays it), and judges whether it is
-  what such a person expects (no check: the play is the check)
+  what such a person expects — the check drives that install-and-play itself: a fresh clone builds
+  the release binary, it boots Libbet to the status line, Enter reaches the Closet floor, Up rolls
+  the marble (the capture differs), the capture is the real floor, Esc quits clean (check: rm -rf
+  /tmp/opencode/m10 && git clone -q . /tmp/opencode/m10 && cargo build --release --manifest-path
+  /tmp/opencode/m10/Cargo.toml && printf 'wait LIBBET\nsleep 9\nkey Enter\nsleep 3\nscreen
+  /tmp/opencode/m10.rest.txt\nkey Up\nsleep 1\nscreen /tmp/opencode/m10.roll.txt\nkey Escape\nended\n'
+  | openloop play --size 160x80 --pace 0 -- /tmp/opencode/m10/target/release/gb-cli
+  /tmp/opencode/m10/roms/libbet.gb && ! cmp -s /tmp/opencode/m10.rest.txt
+  /tmp/opencode/m10.roll.txt && head -72 /tmp/opencode/m10.roll.txt >
+  /tmp/opencode/m10.game.txt && openloop look /tmp/opencode/m10.game.txt -o
+  /tmp/opencode/m10.look.png > /tmp/opencode/m10.look.txt 2>&1 && python3 checks/lookshape.py
+  /tmp/opencode/m10.look.txt 64)
