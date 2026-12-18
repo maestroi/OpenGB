@@ -55,13 +55,20 @@
 - [x] M7 Logs match Gameboy Doctor: for every individual ROM, `--log` output is identical to
   `gameboy-doctor LOGFILE cpu_instrs N` (`openloop firstdiff` shows no difference);
   gameboy-doctor is cloned and built into git-ignored `test-roms/` (check: ./checks/m7.sh)
-- [ ] M8a Libbet boots to its title screen in the terminal (check: printf 'wait Libbet\nkey
-  Escape\nended\n' | openloop play --size 160x80 -- cargo run -q -p gb-cli -- roms/libbet.gb) —
-  title text as the ROM prints it; the literal is adjusted if the title reads differently
+- [ ] M8a Libbet boots to its start screens in the terminal — the copyright screen, then the
+  title/instructions screen ("Libbet and the Magic Floor v0.08 … Direction: Roll … Start: play";
+  v0.08 has no fancy title screen per its release notes; both seen in headless frames 300/600) —
+  and not a white screen (check: printf 'wait LIBBET\nkey Escape\nended\n' | openloop play
+  --size 160x80 -- cargo run -q -p gb-cli -- roms/libbet.gb && cargo test -q -p gb-core --test
+  libbet_title) — openloop's wait is case-sensitive and the on-screen title is tile graphics, so
+  the literal is LIBBET (the status line); the rendered content is pinned by libbet_title
 - [ ] M8 Libbet plays in terminal (MVP): title screen then the tutorial floor "Closet" with
   four-shade tiles; roll with arrows, jump with X + an arrow, buttons together work as on the real
   console, A+B+Select+Start during play resets; headless proxy: launch, jump on the tutorial
-  floor, capture the screen, quit cleanly (check: ./checks/m8.sh)
+  floor, capture the screen, quit cleanly (check: ./checks/m8.sh) — m8.sh's two `wait Libbet`
+  literals are red today (step 1 "not on screen after 10s", rc1): the on-screen title is tile
+  graphics and only the status line carries ASCII (uppercase LIBBET), so the script's waits must
+  read LIBBET as part of this item
 - [ ] [ux] Second real use: a tester blind to the author's notes plays Libbet in the real terminal
   like a first-time person — title, tutorial floor, rolling, jumping, the reset combo — and judges
   whether it feels like the game its README describes, then reports (the play is the check)
