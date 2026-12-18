@@ -135,3 +135,14 @@ exists (see PLAN.md). The two below run today and can fail:
   on the pre-fix term.rs: "DIFF 382 pixels … black-over-white 382,
   white-over-black 0" (first divergent cell row 66 col 31, terminal #000000
   vs headless #FFFFFF); green after: "identical".
+- **t1-repro** (T1): `python3 checks/t1_repro.py` — the T1 reproduction as a
+  runnable check: drives the real binary on a raw 160×80 pty the way the
+  reporter did (wait the status line, settle the copyright screen, Enter into
+  the floor), rebuilds the raw VT stream in true VT order and compares the
+  160×144 image against a headless `--screenshot` reference of the same frame
+  count with `checks/png.py cmp` (exact, independent reader; never our own
+  capture). Seen red on a deliberately corrupted reference (`T1_REPRO_REF`
+  pointing at a white→black-flipped copy: "DIFF 2491 pixels … first divergent
+  cell: row 0 col 0: terminal #FFFFFF vs headless #000000" rc1), and in
+  `cargo test -p gb-cli --test t1_term` while the script was absent
+  ("checks/t1_repro.py is absent"); green after: "png.py cmp: identical".

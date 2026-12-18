@@ -1,4 +1,5 @@
-check: cargo test -p gb-cli --test t1_term
-test terminal_picture_equals_the_headless_picture ... ok
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.10s
-./verify.sh: verify.sh: all checks passed.   (rc0)
+check: python3 checks/t1_repro.py
+t1-repro: settled on the copyright screen at 358 frames
+png.py cmp: identical (rc 0)
+t1-repro: Enter reached the floor (picture changed)
+t1-repro: ok   (rc0)

@@ -420,3 +420,27 @@ fn terminal_picture_equals_the_headless_picture() {
         "Enter never changed the picture within 15 s — the key never reached the game"
     );
 }
+
+/// T1b — the reproduction as a runnable check: `python3 checks/t1_repro.py`
+/// must exist and exit 0 (it drives the same raw-pty flow and compares against
+/// a headless reference). Red while the script is absent (pre-increment);
+/// red again if the script's own verdict is non-zero.
+#[test]
+fn repro_script_runs_green() {
+    let root = repo_root();
+    let script = root.join("checks").join("t1_repro.py");
+    assert!(
+        script.is_file(),
+        "checks/t1_repro.py is absent — the T1 reproduction is not a runnable check yet"
+    );
+    let st = Command::new("python3")
+        .arg(&script)
+        .current_dir(&root)
+        .status()
+        .expect("run python3 checks/t1_repro.py");
+    assert!(
+        st.success(),
+        "checks/t1_repro.py exited non-zero (rc {})",
+        st.code().unwrap_or(-1)
+    );
+}
