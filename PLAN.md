@@ -73,7 +73,7 @@
   OSC 1337 image data; a plain pty still gets half-blocks (`checks/t1_repro.py` stays green).
   (check: cargo test -p gb-cli --test gfx_alt)
 
-- [ ] (T2) integer-scale fallback: every window size shows a clean half-block picture — integer
+- [x] (T2) integer-scale fallback: every window size shows a clean half-block picture — integer
   scale and centring when it fits, no blotches at 250×110, no scattered dots at 180×80, no
   white strip at 100×40, status line readable (the reopened T2 sizes). Red-first: at each size
   the rebuilt terminal picture equals a headless `--screenshot` downscaled by the integer-scale
