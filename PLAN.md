@@ -37,10 +37,6 @@
 
 ## Items
 
-- [x] M9 CI, release and README: ci.yml runs build/tests/clippy/fmt plus outcomes 1–3 and 5
-  headless (test ROMs downloaded from their REFERENCES.md URLs); README covers install, keys,
-  `--info`, the headless options and the supported cartridge types; the release stays a local
-  proof (check: ./checks/m9.sh)
 - [x] [devops] Release prep: CHANGELOG.md has this goal's section for the manifest version — the
   release notes the release workflow would publish (the tag itself is a person's action, never a
   check); README/ARCHITECTURE upkeep is already proved by M9's check, and TRY-IT.md is dropped

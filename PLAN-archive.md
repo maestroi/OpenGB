@@ -115,3 +115,10 @@
 - [x] [ux] Second real use: a tester blind to the author's notes plays Libbet in the real terminal
   like a first-time person — title, tutorial floor, rolling, jumping, the reset combo — and judges
   whether it feels like the game its README describes, then reports (the play is the check)
+
+## Items
+
+- [x] M9 CI, release and README: ci.yml runs build/tests/clippy/fmt plus outcomes 1–3 and 5
+  headless (test ROMs downloaded from their REFERENCES.md URLs); README covers install, keys,
+  `--info`, the headless options and the supported cartridge types; the release stays a local
+  proof (check: ./checks/m9.sh)
