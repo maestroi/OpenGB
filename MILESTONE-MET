@@ -1,3 +1,3 @@
-M8 — Libbet plays in terminal (MVP) (check: ./checks/m8.sh)
-./checks/m8.sh → "play: 18 steps passed / lookshape: ok (160x144 frame, 1 shape(s) >= 64 rows) / m8: ok" rc0
+M9 — CI, release and README (check: ./checks/m9.sh)
+./checks/m9.sh → "m9: ok" rc0 (workflows parse + release v* trigger; ci.yml runs clippy/fmt/fetch-test-roms + outcomes 1–3/5; README covers install/keys/--info/--headless/ROM ONLY/MBC1; fresh clone builds; fresh gb-cli --version prints 0.1.0)
 ./verify.sh → "verify.sh: all checks passed." rc0
