@@ -66,7 +66,7 @@
   `--screenshot` of the same frame count at the whole-number scale. (check: cargo test -p
   gb-cli --test kitty_graphics)
 
-- [ ] (T3) sixel + iTerm + fallback: when the APC G probe is not answered, use sixel if the
+- [x] (T3) sixel + iTerm + fallback: when the APC G probe is not answered, use sixel if the
   terminal answers its documented query, and iTerm inline images (OSC 1337 `File=`) on iTerm2's
   Feature Reporting, else keep the current half-block path untouched. Red-first: a harness
   answering the sixel query gets sixel data for the framebuffer; an iTerm-only harness gets
