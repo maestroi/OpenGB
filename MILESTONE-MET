@@ -1,6 +1,4 @@
-check: cargo test -p gb-cli --test t2_sizes
-test size_250x110_integer_scale ... ok
-test size_180x80_integer_scale ... ok
-test size_100x40_integer_scale ... ok
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.84s
-./verify.sh: all checks passed. | python3 checks/t1_repro_sizes.py: ok — all 4 sizes match their headless references
+check: python3 checks/t1_ux.py
+t1-ux: ok — launch, first frame, keys with pauses, clean exit, terminal==headless at all 4 reporter sizes
+rc=0 — 160x80/180x80/250x110/100x40: first frame + settled identical to headless; Right/X/Right/Enter changed the picture; q rc0, terminal restored, one clear-screen total
+red-proven: file absent rc2 "No such file or directory"; T1_ROM=/tmp/does-not-exist.gb -> "t1-ux: FAIL — ROM not found" rc1 | ./verify.sh: all checks passed.

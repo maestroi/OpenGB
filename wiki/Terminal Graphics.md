@@ -36,6 +36,10 @@ NOTES.md [t3] for history.
 - A plain pty (nothing answered) keeps term.rs's half-block path: gfx_alt's
   `plain_pty_keeps_the_half_block_path` asserts half-block glyphs and no APC
   `a=T` / DCS sixel / `File=` output; `checks/t1_repro_sizes.py` stays green.
+- verified: the T1 re-check gate `checks/t1_ux.py` (landed commit e6b6d14 from
+  the attempt patch after 3 dropped commits) is green: `python3
+  checks/t1_ux.py` → "t1-ux: ok — launch, first frame, keys with pauses, clean
+  exit, terminal==headless at all 4 reporter sizes" rc0.
 
 ## Half-block scale (T2 reopen, verified)
 - `layout()` picks the largest picture that fits at a whole-number scale

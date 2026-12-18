@@ -165,6 +165,16 @@ exists (see PLAN.md). The two below run today and can fail:
   #000000" rc1); green on the current tree at all four sizes ("t1-repro-sizes:
   ok — all 4 sizes match their headless references") — the reopened fault does
   not reproduce on raw ptys; reported premise-false for the lead to rule on.
+- **t1-ux** (T1 re-check): `python3 checks/t1_ux.py` — the item's own check:
+  fresh start, watch the copyright screen from the FIRST drawn frame untouched,
+  Right/X/Right/Enter one at a time with pauses (picture must react), `q` quits
+  clean (rc 0, terminal restored, one clear-screen total); first frame and
+  settled picture compared exactly (PIL readback) against fresh headless
+  `--screenshot` references at all 4 reporter sizes. Seen red while the file
+  was absent (rc2 "No such file or directory") and on a wrong input
+  (`T1_ROM=/tmp/does-not-exist.gb`: "t1-ux: FAIL — ROM not found" rc1); green
+  on the current tree: "t1-ux: ok — launch, first frame, keys with pauses,
+  clean exit, terminal==headless at all 4 reporter sizes" rc0.
 - **kitty-graphics** (T3): `cargo test -p gb-cli --test kitty_graphics` — the real
   binary on a raw pty answers the protocol's documented probe (APC query action
   `a=q` + DA1) and CSI 14t with a known 640×576 pixel window, then 150 complete
