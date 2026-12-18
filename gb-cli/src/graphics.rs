@@ -1,13 +1,22 @@
-//! graphics.rs — the kitty graphics protocol rung (T3 goal change: a
-//! real-pixel picture on kitty-family terminals). Detection is the protocol's
-//! own documented probe (graphics-protocol.rst, "Querying support and
-//! available transmission mediums"): the query action `a=q` followed by DA1 —
-//! a reply to the query means the terminal speaks the protocol, a DA1 answer
-//! without one means it does not. When detected, the 160×144 framebuffer goes
-//! out as real pixels: RGB (`f=24`) at a whole-number scale from the window's
-//! pixel size (CSI 14t), sent as APC G chunks (image id 1, `q=1` to silence
-//! the per-frame acknowledgements). Terminals that do not answer the probe
-//! keep term.rs's half-block path untouched.
+//! graphics.rs — the real-pixel rungs (T3 goal change). Detection is a
+//! cascade of each protocol's own documented probe, on one tty:
+//! 1. kitty graphics (graphics-protocol.rst, "Querying support and available
+//!    transmission mediums"): the query action `a=q` followed by DA1 — a reply
+//!    to the query means the terminal speaks the protocol. When detected, the
+//!    160×144 framebuffer goes out as real pixels: RGB (`f=24`) at a
+//!    whole-number scale from the window's pixel size (CSI 14t), sent as APC G
+//!    chunks (image id 1, `q=1` to silence the per-frame acknowledgements).
+//! 2. sixel, when the APC probe is unanswered: the documented sixel query is
+//!    DA1 — DEC graphics terminals answer Primary DA with level code 4,
+//!    "Sixel graphics" (xterm's control-sequence reference, "Send Device
+//!    Attributes (Primary DA), DEC graphics terminals"). Frames go out as DCS
+//!    sixel images (`sixel_frame`).
+//! 3. iTerm2 inline images, when neither is answered: iTerm2's Feature
+//!    Reporting (feature-reporting spec) — query `OSC 1337;Capabilities`,
+//!    reply `Capabilities=<codes>`; FILE (the OSC 1337 `File=` inline-image
+//!    protocol) is code `F`. Frames go out as base64 PNGs (`iterm_frame`).
+//!
+//! Terminals that answer none keep term.rs's half-block path untouched.
 
 use std::fs::File;
 use std::io::{self, Read, Write};
@@ -16,6 +25,14 @@ use std::time::{Duration, Instant};
 
 /// GOAL.md grey shades for colors 0–3 (lightest to darkest), as RGB.
 pub const SHADES: [(u8, u8, u8); 4] = [(255, 255, 255), (170, 170, 170), (85, 85, 85), (0, 0, 0)];
+
+/// Which real-pixel backend the terminal speaks (T3's cascade), with the
+/// kitty pixel window when it is kitty.
+pub enum Backend {
+    Kitty(u32, u32),
+    Sixel,
+    ITerm,
+}
 
 /// The probe's image id (the protocol's own example uses 31).
 const PROBE_ID: u32 = 31;
@@ -29,18 +46,34 @@ const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 
 /// The window size in pixels (width, height) if the terminal answers the
 /// documented probe and CSI 14t with a nonzero size; None when it does not
-/// speak the protocol — the half-block path stays.
-pub fn detect() -> Option<(u32, u32)> {
+/// speak any of the three protocols — the half-block path stays.
+pub fn detect() -> Option<Backend> {
     let mut tty = open_tty()?;
-    // The documented probe: query action a=q, then DA1.
+    // The documented kitty probe: query action a=q, then DA1.
     let _ = tty.write_all(b"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[c");
     let _ = tty.flush();
     // A reply to our query (OK or an error) means support; a DA1 answer
     // without one does not. Terminals that never answer cost one timeout at
     // startup; support is answered immediately (the protocol requires it).
-    let _ = read_until(&mut tty, query_answered, Duration::from_millis(500))?;
-    let (h, w) = query_csi(&mut tty, 14, 4)?; // reply: ESC[4;<h>;<w>t
-    (w > 0 && h > 0).then_some((w, h))
+    if read_until(&mut tty, query_answered, Duration::from_millis(500)).is_some() {
+        let (h, w) = query_csi(&mut tty, 14, 4)?; // reply: ESC[4;<h>;<w>t
+        return (w > 0 && h > 0).then_some(Backend::Kitty(w, h));
+    }
+    // Sixel query: DA1 again. DEC graphics terminals answer Primary DA with
+    // level code 4 = Sixel graphics; a DA without it (or no answer) is not.
+    let _ = tty.write_all(b"\x1b[c");
+    let _ = tty.flush();
+    if read_until(&mut tty, da_sixel, Duration::from_millis(300)).is_some() {
+        return Some(Backend::Sixel);
+    }
+    // iTerm2 Feature Reporting: the spec's query and reply (Capabilities =
+    // <codes>); FILE — the OSC 1337 File= inline-image protocol — is F.
+    let _ = tty.write_all(b"\x1b]1337;Capabilities\x07");
+    let _ = tty.flush();
+    if read_until(&mut tty, caps_file, Duration::from_millis(300)).is_some() {
+        return Some(Backend::ITerm);
+    }
+    None
 }
 
 /// The terminal's cell height in pixels (CSI 16t, reply `ESC[6;<h>;<w>t`),
@@ -106,6 +139,68 @@ fn query_answered(buf: &[u8]) -> bool {
             }
         }
         i = ctrl + 1;
+    }
+    false
+}
+
+/// True when a DA answer (`CSI ... c`) carries level code 4 — Sixel graphics
+/// (xterm's reference: "Ps = 4 → Sixel graphics" for DEC graphics terminals).
+fn da_sixel(buf: &[u8]) -> bool {
+    let mut i = 0;
+    while let Some(p) = buf[i..].windows(2).position(|w| w == b"\x1b[") {
+        let mut j = i + p + 2;
+        while j < buf.len() && (0x30..=0x3f).contains(&buf[j]) {
+            j += 1; // parameter bytes (digits, ';', '?')
+        }
+        while j < buf.len() && (0x20..=0x2f).contains(&buf[j]) {
+            j += 1; // intermediate bytes
+        }
+        if j < buf.len() && buf[j] == b'c' {
+            let params = &buf[i + p + 2..j];
+            if params.split(|&b| b == b';').any(|p| p == &b"4"[..]) {
+                return true;
+            }
+        }
+        i = j + 1;
+    }
+    false
+}
+
+/// True when a Feature Reporting reply (`OSC 1337;Capabilities=<codes>`) is
+/// in buf and advertises FILE (inline images), code `F` per the spec's code
+/// table. Only the alnum prefix of the FeatureString counts (the spec's rule);
+/// tokens are `[A-Z][a-z]*[0-9]*`.
+fn caps_file(buf: &[u8]) -> bool {
+    const Q: &[u8] = b"\x1b]1337;Capabilities";
+    let mut i = 0;
+    while let Some(p) = buf[i..].windows(Q.len()).position(|w| w == Q) {
+        let mut j = i + p + Q.len();
+        while j < buf.len() && buf[j] == b' ' {
+            j += 1; // spaces are ignorable
+        }
+        if buf.get(j) == Some(&b'=') {
+            let k = j + 1;
+            let mut m = 0;
+            while k + m < buf.len() && buf[k + m].is_ascii_alphanumeric() {
+                m += 1;
+            }
+            let codes = &buf[k..k + m];
+            let mut t = 0;
+            while t < codes.len() {
+                let s = t;
+                t += 1;
+                while t < codes.len() && codes[t].is_ascii_lowercase() {
+                    t += 1;
+                }
+                while t < codes.len() && codes[t].is_ascii_digit() {
+                    t += 1;
+                }
+                if codes[s..t] == b"F"[..] {
+                    return true;
+                }
+            }
+        }
+        i = j + 1;
     }
     false
 }
@@ -194,4 +289,87 @@ fn b64(s: &[u8], out: &mut Vec<u8>) {
             b'='
         });
     }
+}
+
+/// The four GOAL shades as Sixel RGB-intensity percentages (the documented
+/// form: a register is `#n;2;r;g;b` with each channel a 0–100 intensity;
+/// rgb = pct * 255 / 100, within Sixel's 1% quantization of 255/170/85/0).
+const SIXEL_PCT: [(u8, u8, u8); 4] = [(100, 100, 100), (67, 67, 67), (33, 33, 33), (0, 0, 0)];
+
+/// One frame as a DCS sixel image: 24 bands of 6 rows × 160 columns, four
+/// color registers (one per GOAL shade). Sixel convention (libsixel's
+/// encoder): bit i of a sixel character is row i of its band, i = 0 the top
+/// row. `$` overprints the next register on the same band, `-` moves to the
+/// next band; runs of >= 2 identical characters become `!<n><char>` (RLE).
+pub fn sixel_frame(frame: &[u8]) -> Vec<u8> {
+    assert!(frame.len() == 160 * 144, "framebuffer must be 160x144");
+    let mut out = Vec::with_capacity(160 * 144 + 512);
+    out.extend_from_slice(b"\x1bPq");
+    for (k, p) in SIXEL_PCT.iter().enumerate() {
+        let _ = write!(out, "#{k};2;{};{};{}", p.0, p.1, p.2);
+    }
+    let mut vals = [0u8; 160];
+    for band in 0..24 {
+        for k in 0..4 {
+            for (x, v) in vals.iter_mut().enumerate() {
+                let mut acc = 0u8;
+                for r in 0..6 {
+                    if (frame[(band * 6 + r) * 160 + x] & 3) as usize == k {
+                        acc |= 1 << r;
+                    }
+                }
+                *v = acc;
+            }
+            let _ = write!(out, "#{k}");
+            let mut x = 0;
+            while x < 160 {
+                let run = vals[x..].iter().take_while(|&&v| v == vals[x]).count();
+                if run >= 2 {
+                    let _ = write!(out, "!{run}{}", (63 + vals[x]) as char);
+                } else {
+                    out.push(63 + vals[x]);
+                }
+                x += run;
+            }
+            if k < 3 {
+                out.push(b'$');
+            }
+        }
+        if band < 23 {
+            out.push(b'-');
+        }
+    }
+    out.extend_from_slice(b"\x1b\\");
+    out
+}
+
+/// One frame as an iTerm2 inline image: the framebuffer as a 160×144 RGB PNG
+/// behind OSC 1337;File= (the Inline Images Protocol: key=value args, colon,
+/// base64 payload, BEL; the 1 MiB sequence limit is far away).
+pub fn iterm_frame(frame: &[u8]) -> Vec<u8> {
+    assert!(frame.len() == 160 * 144, "framebuffer must be 160x144");
+    let mut rgb = Vec::with_capacity(160 * 144 * 3);
+    for &s in frame {
+        let c = SHADES[(s & 3) as usize];
+        rgb.extend_from_slice(&[c.0, c.1, c.2]);
+    }
+    let mut png_bytes = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut png_bytes, 160, 144);
+        enc.set_color(png::ColorType::Rgb);
+        enc.set_depth(png::BitDepth::Eight);
+        let mut w = enc.write_header().expect("PNG header into a Vec");
+        w.write_image_data(&rgb).expect("PNG data into a Vec");
+        w.finish().expect("PNG finish into a Vec");
+    }
+    let mut out = Vec::with_capacity(png_bytes.len() * 2 + 64);
+    // name = base64("gb.png"); inline=1 displays it in the session.
+    let _ = write!(
+        out,
+        "\x1b]1337;File=inline=1;size={};name=Z2IucG5n:",
+        png_bytes.len()
+    );
+    b64(&png_bytes, &mut out);
+    out.push(7); // BEL terminator (the doc's example; ST ESC \ also works)
+    out
 }

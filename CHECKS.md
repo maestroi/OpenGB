@@ -178,3 +178,18 @@ exists (see PLAN.md). The two below run today and can fail:
   caught two real scaling bugs — a missing vertical replication ("276480 !=
   1105920" decoded bytes) and a row-tiled horizontal loop (frame-80 text band
   6624 px) — both invisible on blank frames; green: "frames=150 … diff 0 px".
+- **gfx-alt** (T3): `cargo test -p gb-cli --test gfx_alt` — when the kitty APC
+  probe is unanswered, the binary must fall down the cascade on the same tty:
+  sixel = DA1 answered with level code 4 (xterm ctlseqs), then 150 complete DCS
+  sixel images whose decoded per-pixel register assignment matches the headless
+  `--screenshot` shade grid (register↔shade bijection within Sixel's 1%
+  quantization); iTerm2 = `OSC 1337;Capabilities` Feature Reporting advertising
+  FILE `F`, then 150 `OSC 1337;File=` PNG frames decoded and compared exact
+  against the headless gray→RGB grid; and a plain pty (nothing answered) must
+  keep the half-block path (glyphs, no APC/DCS/File= output). Headless runs are
+  the reference, never our own capture. Seen red on the pre-T3 binary ("the
+  binary never re-queried DA1 after the unanswered APC probe — no sixel query" /
+  "the binary never asked iTerm2 Feature Reporting after the unanswered probe —
+  no iTerm detection"); mid-development the unclaimed-pixel compare caught a
+  real encoder fault — the RLE path wrote the sixel char's decimal code
+  (`!160126`) instead of the char (`!160~`); green: "3 passed".

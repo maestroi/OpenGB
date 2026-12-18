@@ -6,9 +6,10 @@
 //! (arrows = Control Pad, X = A, Z = B, Enter = Start, Backspace = Select;
 //! Esc or q quits). GOAL.md "How a person uses it", as rewritten by TICKETS T2.
 //!
-//! T3: when the terminal answers the kitty graphics probe (graphics.rs), the
-//! picture goes out as real pixels (APC G chunks at whole-number scale)
-//! instead; every other terminal keeps the half-block path untouched.
+//! T3: when the terminal answers a real-pixel protocol's documented probe
+//! (graphics.rs: kitty APC G first, then sixel's DA1 level-4 answer, then
+//! iTerm2 Feature Reporting's FILE), the picture goes out as real pixels;
+//! every other terminal keeps the half-block path untouched.
 //!
 //! Drawing rule: a terminal cell covers two GB rows; its character lights the
 //! halves that are not white — ▀ top, ▄ bottom, █ both, a space when both are
@@ -261,14 +262,16 @@ pub fn run(cart: &Cartridge, cols: u16, rows: u16) -> io::Result<()> {
     queue!(out, EnterAlternateScreen, Clear(ClearType::All), Hide)?;
     out.flush()?;
     let _restore = Restore;
-    // T3's goal change: when the terminal answers the kitty graphics
-    // protocol's documented probe, the picture is real pixels at a
-    // whole-number scale from the window's pixel size; otherwise the
-    // half-block path below, untouched.
-    if let Some(win) = graphics::detect() {
-        return play_kitty(cart, &mut out, win, cols, rows);
+    // T3's goal change: when the terminal answers a real-pixel protocol's
+    // documented probe (kitty APC G, else sixel DA1, else iTerm2 Feature
+    // Reporting — graphics.rs), the picture goes out as real pixels; every
+    // other terminal keeps the half-block path below, untouched.
+    match graphics::detect() {
+        Some(graphics::Backend::Kitty(w, h)) => play_kitty(cart, &mut out, (w, h), cols, rows),
+        Some(graphics::Backend::Sixel) => play_sixel(cart, &mut out),
+        Some(graphics::Backend::ITerm) => play_iterm(cart, &mut out),
+        None => play(cart, &mut out, cols, rows),
     }
-    play(cart, &mut out, cols, rows)
 }
 
 /// Puts the terminal back on Drop, so a panic cannot leave it raw.
@@ -374,6 +377,29 @@ fn play_kitty(
         if let Some(st) = &status {
             out.write_all(st.as_bytes())?;
         }
+        out.flush()?;
+        Ok(true)
+    })
+}
+
+/// The sixel play loop (T3): the framebuffer as a DCS sixel image per frame
+/// (graphics.rs), at native 160×144 — the picture stands alone, no status
+/// line (the image owns the grid).
+fn play_sixel(cart: &Cartridge, out: &mut Stdout) -> io::Result<()> {
+    play_loop(cart, |frame| {
+        out.write_all(b"\x1b[H")?;
+        out.write_all(&graphics::sixel_frame(frame))?;
+        out.flush()?;
+        Ok(true)
+    })
+}
+
+/// The iTerm2 play loop (T3): the framebuffer as an OSC 1337;File= inline
+/// image per frame (graphics.rs), at native 160×144.
+fn play_iterm(cart: &Cartridge, out: &mut Stdout) -> io::Result<()> {
+    play_loop(cart, |frame| {
+        out.write_all(b"\x1b[H")?;
+        out.write_all(&graphics::iterm_frame(frame))?;
         out.flush()?;
         Ok(true)
     })
