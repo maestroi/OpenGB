@@ -37,20 +37,6 @@
 
 ## Items
 
-- [x] M8 Libbet plays in terminal (MVP) — rework the MVP gate as a whole (the area already took
-  several fixes: M8a's STAT mask, then this rung's literal/pace/roll-key fixes, and attempt 1 was
-  rejected because its new libbet_play test passed on the pre-change code): module checks/m8.sh
-  (+ gb-core/tests/libbet_play.rs as the headless proxy) must have Libbet play end to end —
-  title screen, then the tutorial floor "Closet" with four-shade tiles; roll with arrows, jump
-  with X + an arrow (an invalid-move no-op on the closet), buttons together work as on the real
-  console, A+B+Select+Start during play resets to the title (openloop `--pace 0`: the default
-  100 ms paces the four keys past the 250 ms hold so they never overlap), Esc quits clean;
-  headless proxy: launch, jump on the tutorial floor, capture the screen, quit cleanly. m8.sh's
-  two `wait Libbet` literals are red today (step 1 "not on screen after 10s", rc1): the on-screen
-  title is tile graphics and only the status line carries ASCII (uppercase LIBBET), so the
-  script's waits read LIBBET. Every test added must fail first on the pre-change tree; if the
-  play behavior already exists, the gate script's own rc1→rc0 is the proof and no passing-first
-  test ships (check: ./checks/m8.sh)
 - [x] [ux] Second real use: a tester blind to the author's notes plays Libbet in the real terminal
   like a first-time person — title, tutorial floor, rolling, jumping, the reset combo — and judges
   whether it feels like the game its README describes, then reports (the play is the check)
