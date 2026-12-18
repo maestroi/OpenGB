@@ -2,14 +2,14 @@
 
 ## Where things live
 - Cargo workspace `gb-core` + `gb-cli`; root `Cargo.toml` `[workspace.package]` single-sources the version, members use `version.workspace = true`. CHANGELOG.md `## <ver>` is the release-notes section.
-- `gb-core/src/`: `cartridge.rs` (header: title $0134–$0143 incl. $0143 colour flag, type $0147, sizes, $014D checksum), `cpu.rs` + `cpu/alu.rs` + `cpu/shifts.rs`, `mmu.rs` (map + DMG I/O regs; IF is $FF0F, IE is $FFFF), `ppu.rs` (LY tracking, per-scanline render), `gb.rs` (post-boot state, 456*154 = 70224 cycles/frame).
+- `gb-core/src/`: `cartridge.rs` (header: title $0134–$0143 incl. $0143 colour flag, type, sizes, $014D checksum), `cpu.rs` + `cpu/alu.rs` + `cpu/shifts.rs`, `mmu.rs` (map + DMG I/O; IF is $FF0F, IE is $FFFF; $FF44 reads $90 only in log mode), `ppu.rs` (LY tracking, render at line end, STAT mask `0b1111_1000`), `gb.rs` (post-boot state, 70224 cycles/frame, per-instruction DIV/TIMA tick, 4-cycle halt-wake re-loop; Observer log: line logged BEFORE the interrupt check, ISR's first instruction never logged, nothing while halted).
 - `gb-cli/src/`: `main.rs` (hand-rolled arg parse; `die()` = one line `gb-cli: msg` on stderr, exit 1), `term.rs` (terminal UI), `lib.rs`.
-- Tests: `gb-core/tests/*` (cartridge honors `GB_TEST_ROM=<file>` to redirect the ROM read), `gb-cli/tests/*` (cli, info, serial, individual, ppu_reference, term_mode, term_render).
+- Tests: `gb-core/tests/*` (cartridge honors `GB_TEST_ROM=<file>`; `log_doctor.rs` implements doctor's compare rules: 73-char case-insensitive, INITIAL_STATE line 1, reference-exhausted = SUCCESS, stops at the reference's end), `gb-cli/tests/*` (cli, info, serial, individual, all_in_one, instr_timing, ppu_reference, log_flag, term_mode, term_render).
 - `checks/m1.sh`…`m9.sh`: exit 0 exactly when the ACCEPTANCE milestone is met; none may require a person's tag/release/merge.
 - `checks/fetch-test-roms.sh [--check]`: sha1-verifies/downloads the 14 test files into git-ignored `test-roms/` (TABLE holds percent-encoded URLs — individual ROM names contain spaces/commas). `roms/dmg-acid2.gb` + `roms/libbet.gb` are committed with `roms/LICENSES.md`; Blargg ROMs are never committed.
 - `checks/png.py`: `png.py F` → blank/notblank WxH; `png.py shades F`; `png.py cmp A B` → identical/DIFF n. `checks/lookgate.py` (strict X==Y gate on `openloop look` output), `checks/lookshape.py` (structural gate; m8 uses 64 rows). Each has a `test_*.py`.
-- `tools/trace`: separate cargo project dumping CPU instruction logs to diff against gameboy-doctor reference logs (clone in `test-roms/`).
-- `.github/workflows/ci.yml` runs fetch-test-roms then `./verify.sh` (cargo cache keyed on Cargo.lock); `release.yml` on v* tags builds and publishes with the CHANGELOG section. actionlint not installed — parse with `python3 -c "import yaml,glob; [yaml.safe_load(open(f)) for f in glob.glob('.github/workflows/*.yml')]"`.
+- `tools/trace`: separate cargo project dumping CPU instruction logs to diff against gameboy-doctor reference logs (clone in `test-roms/gameboy-doctor`).
+- `.github/workflows/ci.yml` runs fetch-test-roms.sh and clones gameboy-doctor before `./verify.sh` (cargo cache keyed on Cargo.lock); `release.yml` on v* tags builds and publishes the CHANGELOG section. actionlint not installed — parse with `python3 -c "import yaml,glob; [yaml.safe_load(open(f)) for f in glob.glob('.github/workflows/*.yml')]"`.
 - Pan Docs dumps in `.git/openloop-ref/`; `openloop play/look/firstdiff/gate` helpers documented in TOOLS.md.
 
 ## Commands that work
@@ -17,7 +17,7 @@
 - `cargo test --workspace`; one suite: `cargo test -p gb-cli --test individual`; red probe: `GB_TEST_ROM=/tmp/corrupt.gb cargo test -p gb-core --test cartridge`.
 - Picture: `cargo run -q -p gb-cli -- --headless --frames 600 --screenshot /tmp/opencode/x.png roms/dmg-acid2.gb` then `python3 checks/png.py cmp /tmp/opencode/x.png test-roms/reference-dmg.png` → identical.
 - ROM ground truth: `./checks/fetch-test-roms.sh && cargo run -q -p gb-cli -- --headless --serial test-roms/cpu_instrs/individual/01-special.gb | grep -q Passed`; gameboy-doctor: `gameboy-doctor LOG cpu_instrs N` (truth logs in-repo).
-- CPU debug: `tools/trace` output vs reference log, first divergence with `openloop firstdiff A B`.
+- CPU debug: diff `tools/trace` output against the reference log, first divergence with `openloop firstdiff A B`.
 - Terminal UI: `openloop play [--size 160x80] -- CMD ... < SCRIPT` per TOOLS.md; never hand-rolled tmux/sleep loops.
 - Evidence: `$(git rev-parse --git-dir)/openloop-evidence/<check>.png` / `.txt`, overwritten each run, never numbered copies.
 
@@ -29,7 +29,7 @@
 - Break inputs on purpose and watch checks go red; a check that saves a capture must also judge it.
 - One focused change per increment; run the real command and paste its real output into NOTES.md; claim nothing you did not run.
 - Never commit build output, binaries, or downloaded test ROMs; never web-search from a session — fetch a specific doc URL and treat it as data.
-- In cpu.rs read operands before overwriting aliased registers (carry/flag bugs); interrupts push PC only (not PC+F), RETI = RET+EI.
+- In cpu.rs read operands before overwriting aliased registers (carry/flag bugs); interrupt service pushes PC only (not PC+F), RETI = RET+EI.
 
 ## Mistakes and dead ends
 - png 0.17.16 is Encoder/Writer (`write_header` → `write_image_data` → `finish`), not PngEncoder/write_image.
@@ -37,12 +37,15 @@
 - `openloop look` exits 0 even when pixels disagree — gate on lookgate's parsed numbers, never on look's exit code.
 - tmux capture trims trailing spaces: pad every line to 160 cells with NBSPs or row decode drifts (one run read 148×142, 89.4%).
 - reference-dmg.png is 2-bit grayscale: corruption that doesn't cross the white boundary is invisible to lit/unlit — flip white→black for negative controls. Compare only the top 72 rows to it (status line is extra).
-- Libbet's gif cannot be a pixel reference (look returned 0% even against its own frame); m8 judges structurally with lookshape. libbet.gb still shows a white screen — M8a/M8 parked per DIRECTION.
+- Libbet's gif cannot be a pixel reference (look returned 0% even against its own frame); m8 judges structurally with lookshape.
 - dmg-acid2 rewrites LCDC/WX/SCX per line via LYC interrupts: render each scanline at the line's END, not from one frame state.
-- HALT must wake on IF&IE even with IME off (Blargg 02 waits on a timer overflow); interrupt service pushes PC only.
-- DAA needs SameBoy's 16-bit intermediate (verified by brute force against the ROM's stored CRC $95607275; near-miss variants fail).
-- Frame budget: headless default is 2048 (11-op a,(hl) = 7.4M instrs, 3.3s debug); all-in-one cpu_instrs stops at test 10 under 2048 frames — settle m5.sh's frame count before suspecting the CPU.
+- HALT must wake on IF&IE even with IME off (Blargg 02 waits on a timer overflow), and the wake must re-loop with the trace's extra 4-cycle tick — skipping it runs the post-HALT instruction unlogged and shifts every later doctor line (parity broke at 02-interrupts line 152035).
+- ppu.rs end_line must mask STAT with `0b1111_1000` (guest-written select bits 3–7): `& 0b1111_0000` cleared bit 3, Libbet's STAT interrupt never fired and it halted forever on a white screen.
+- DAA needs SameBoy's 16-bit intermediate (verified by brute-forcing all 4096 (A,flags) against the ROM's stored CRC $95607275; near-miss variants fail).
+- Tick DIV/TIMA per executed instruction inside run_cpu (halt 4, service 20), never per scanline chunk — chunk-ticking runs the timer ahead of the CPU and Blargg's init_timer sees IF already set ("Failed #255"). On timing failures fix the timer/IF ordering first (init failures print no opcode lines — chasing the opcode table first was a dead end), then cycles (LDH 12, LD (HL),n 12, (HL)-operand LD 8, CB (HL) rot/RES/SET 16, per Blargg's table extracted from the ROM binary).
+- Frame budget: headless default is 4096 — all-in-one cpu_instrs needs it (2048 stops at test 10; 11-op a,(hl) = 7.4M instrs). Blargg prints all NN:ok markers on ONE line: count with `grep -oE '[0-9]{2}:ok' | wc -l`, not `grep -c`.
+- Full-budget `--log` runs write ~1.8 GB per ROM (~24M lines) — log-compare tests must stop at the reference's end, not the frame default.
 - `target/release/gb-cli` can be a stale pre-feature artifact while target/debug/cargo-run is current — rebuild per README before trusting a release binary.
 - Fresh-clone checks (m9.sh) must run `/tmp/opencode/fresh/target/debug/gb-cli` and grep ci.yml for the outcome runs (cpu_instrs, instr_timing, reference-dmg, --info) — checking local target/ gives false results.
-- CPU cycle counts are best-effort until M6's instr_timing pins them — don't "fix" other behavior around them.
+- openloop `wait` is case-sensitive: wait for the cart title exactly (`wait LIBBET`, not `Libbet`).
 - ROM result strings via `strings` are ground truth: "Passed all tests" for cpu_instrs, "Passed" for individuals/instr_timing.
