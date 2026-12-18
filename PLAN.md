@@ -37,19 +37,34 @@
 
 ## Items
 
-- [ ] (T1) reproduce: real terminals (kitty + iTerm, local, no SSH) garble Libbet — black
-  bars across the copyright screen, smeared unreadable tile text, garbled bottom HUD/status
-  during play — while headless `--screenshot` of the same moment is fine, so every existing
-  terminal check is blind to it (the `openloop play` capture strips colour; probe 12:15:
-  capture vs headless f200 = 23040/23040 100%, raw stream SGR set = the reference shades —
-  the artefact is below glyph level). Add `checks/t1_repro.py`: drive a raw pty at 160×80
+- [ ] (T1) reproduce under a raw pty and fix it in the same increment (attempt 1 was
+  rejected: it changed source — checks/t1_repro.py — with no test file added or changed, and
+  NOTES carries no root-cause diagnosis, so the investigation rides in this first increment;
+  a lone red reproduction cannot ship). Symptom: real terminals (kitty + iTerm, local, no
+  SSH) garble Libbet — black bars across the copyright screen, smeared unreadable tile text,
+  garbled bottom HUD/status during play — while headless `--screenshot` of the same moment is
+  fine (probe 12:15: the colour-stripping openloop capture matches headless 23040/23040, the
+  artefact is below glyph level — every existing terminal check is blind to it). Ship new
+  gb-cli/tests/t1_term.rs, seen red first: drive gb-cli/src/term.rs against a raw pty at
+  160×80 the way the reporter did (one key at a time with pauses: wait the status line, Enter
+  to the floor), parse the stream in true VT order (SGR before glyph, CUP-tracked), rebuild
+  the 160×144 shade image, compare against a headless `--screenshot` reference of the same
+  frame (exact values per checks/png.py semantics, never our own capture); confirm the red
+  with T1's symptom and record the first divergent cell and the red trace in NOTES (the trace
+  the (T1) fix item below cites), then fix the root cause in term.rs — open candidates:
+  per-cell colour state/order in `screen_text`'s SGR emission (it emits SGR only when the
+  colour changes) or the ~24 KB/frame full-screen rewrites tearing a live display — until the
+  test is green and verify.sh stays green; a person's terminal picture then equals the headless
+  picture. (check: cargo test -p gb-cli --test t1_term)
+- [ ] (T1) checks/t1_repro.py, the reproduction as a runnable check (green by now — the
+  symptom itself is pinned by t1_term.rs's red-first trace above): drive a raw pty at 160×80
   the way the reporter did — one key at a time with pauses (wait the status line, Enter to
   the floor) — parse the stream in true VT order (SGR before glyph, CUP-tracked), rebuild
   the 160×144 shade image, compare against the headless `--screenshot` reference with
-  `checks/png.py cmp` (exact values, never our own capture); the check must fail now with
-  T1's symptom (if the rebuild is green, record that in NOTES and reproduce under the
-  reporter's live-display conditions — still against the headless reference); add the
-  CHECKS.md bullet when it is green. (check: python3 checks/t1_repro.py)
+  `checks/png.py cmp` (exact values, never our own capture); in the same increment extend
+  gb-cli/tests/t1_term.rs with a case that runs the script (a changed test file, red while
+  the script is absent — the TDD gate wants a test file added or changed with any source
+  change) and add the CHECKS.md bullet. (check: python3 checks/t1_repro.py)
 - [ ] (T1) fix: the picture a person sees in a terminal equals the headless picture — no
   black bars / smeared text on the copyright screen, no garbled HUD/status artefacts during
   play; root cause per T1a's red trace (open candidates: per-cell colour state/order in the
