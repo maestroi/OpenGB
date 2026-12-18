@@ -37,15 +37,6 @@
 
 ## Items
 
-- [x] [ux] First real use: a tester blind to the author's notes runs the real product like a user —
-  `gb-cli roms/dmg-acid2.gb` in a real terminal at least 160×73, watches the picture run at speed,
-  presses the keys, quits with Esc and q, tries a too-small terminal — and judges the experience a
-  person expects from a terminal Game Boy, not only the milestone, then reports what is off (the
-  play is the check)
-- [x] M5a First individual CPU test passes (simplest ground truth first): `01-special` prints
-  `Passed` over serial (if another individual needs fewer instructions, that one — the check is
-  "the first individual test passes") (check: ./checks/fetch-test-roms.sh && cargo run -q -p
-  gb-cli -- --headless --serial test-roms/cpu_instrs/individual/01-special.gb | grep -q Passed)
 - [x] M5b All 11 individual CPU tests print `Passed` (check: ./checks/fetch-test-roms.sh && for f
   in test-roms/cpu_instrs/individual/*.gb; do cargo run -q -p gb-cli -- --headless --serial "$f" |
   grep -q Passed || exit 1; done && echo all-11-individuals-passed)
