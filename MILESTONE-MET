@@ -1,5 +1,3 @@
-M8a — Libbet boots to its title screen in the terminal (check: printf 'wait LIBBET\nkey Escape\nended\n' | openloop play --size 160x80 -- cargo run -q -p gb-cli -- roms/libbet.gb)
-
-`printf 'wait LIBBET\nkey Escape\nended\n' | openloop play --size 160x80 -- cargo run -q -p gb-cli -- roms/libbet.gb` → "play: 3 steps passed" rc0; the 160×144 title renders (big LIBBET tile text + status line "LIBBET  arrows: d-pad …"). openloop's wait is case-sensitive and the cart title reads LIBBET, so the literal is adjusted from the plan's `wait Libbet` (plan: "the literal is adjusted if the title reads differently").
-Fix: gb-core/src/ppu.rs end_line recomputed STAT with a `0b1111_0000` mask, clearing bit 3 (Mode 0/HBlank select, Pan Docs FF41); Libbet enables exactly that (STAT=$08, IE=$02) then HALTs, so the awaited STAT interrupt never set IF bit 1 and the CPU halted forever on a white screen. Mask is now `0b1111_1000` (preserves select bits 3–7). TDD: new gb-core/tests/libbet_title.rs red pre-fix ("framebuffer is uniform (1 shade)"), green after ("1 passed").
-`./verify.sh` → "verify.sh: all checks passed." (no regressions: acid2, 11 Blargg individual/all-in-one, doctor log parity, ppu_reference, log_flag all green).
+M8 — Libbet plays in terminal (MVP) (check: ./checks/m8.sh)
+./checks/m8.sh → "play: 18 steps passed / lookshape: ok (160x144 frame, 1 shape(s) >= 64 rows) / m8: ok" rc0
+./verify.sh → "verify.sh: all checks passed." rc0
