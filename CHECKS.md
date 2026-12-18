@@ -119,6 +119,9 @@ exists (see PLAN.md). The two below run today and can fail:
 - **help** (M9): `cargo test -p gb-cli --test help` — the real binary's `--help`
   exits 0 and lists the flags GOAL.md documents (`--info`, `--headless`,
   `--frames`, `--screenshot`, `--serial`, `--log`) plus the key map (Backspace =
-  Select); a no-ROM run points at that usage instead of a bare "no ROM given".
-  Seen red pre-change: "gb-cli: unknown flag --help" exit 1, and the no-args
-  message "gb-cli: no ROM given" with no hint.
+  Select); `--version` prints the manifest version (the PLAN ruling's local
+  release proof — expected value is cargo's CARGO_PKG_VERSION from the root
+  Cargo.toml, never gb-cli's own output); a no-ROM run points at that usage
+  instead of a bare "no ROM given". Seen red pre-change: "gb-cli: unknown flag
+  --help" / "unknown flag --version" exit 1, and the no-args message "gb-cli:
+  no ROM given" with no hint.

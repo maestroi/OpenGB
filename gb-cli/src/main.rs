@@ -116,6 +116,7 @@ fn print_help() -> ! {
          \x20 --screenshot PATH  save the final 160x144 screen as a PNG\n\
          \x20 --serial           print serial (link cable) bytes to stdout\n\
          \x20 --log FILE         write one Gameboy Doctor line per instruction\n\
+         \x20 --version          print the version and exit\n\
          \n\
          keys: arrows = Control Pad, X = A, Z = B, Enter = Start,\n\
          \x20     Backspace = Select; Esc or q quits."
@@ -145,6 +146,12 @@ fn main() {
             "--headless" => headless = true,
             "--info" => info = true,
             "--help" => print_help(),
+            // The PLAN ruling's local release proof: the binary prints the
+            // manifest's version (single-sourced in the root Cargo.toml).
+            "--version" => {
+                println!("gb-cli {}", env!("CARGO_PKG_VERSION"));
+                process::exit(0);
+            }
             "--serial" => serial = true,
             "--frames" => {
                 i += 1;

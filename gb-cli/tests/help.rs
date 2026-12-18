@@ -44,6 +44,29 @@ fn help_exits_zero_and_lists_the_documented_flags() {
 }
 
 #[test]
+fn version_prints_the_manifest_version() {
+    let out = Command::new(bin())
+        .arg("--version")
+        .output()
+        .expect("run gb-cli");
+    assert!(
+        out.status.success(),
+        "--version exited with {:?}: {}",
+        out.status.code(),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    // The PLAN ruling's local release proof: the build prints the manifest's
+    // version (single-sourced in the root Cargo.toml; cargo hands that same
+    // value to the binary as CARGO_PKG_VERSION — never gb-cli's own output).
+    let want = env!("CARGO_PKG_VERSION");
+    assert!(
+        stdout.contains(want),
+        "--version does not print the manifest version {want}: {stdout}"
+    );
+}
+
+#[test]
 fn no_rom_points_at_usage() {
     let out = Command::new(bin()).output().expect("run gb-cli");
     assert!(!out.status.success(), "a no-args run must not succeed");

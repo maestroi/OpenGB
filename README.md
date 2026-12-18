@@ -65,6 +65,7 @@ gb-cli --headless --frames N --screenshot out.png ROM
 - `--serial` — print every byte the game sends to the serial port (link
   cable) to stdout.
 - `--log FILE` — write one Gameboy Doctor line per executed instruction.
+- `--version` — print the version (the one in the root `Cargo.toml`) and exit.
 
 A missing file, a file too small to be a cartridge, or a cartridge type
 gb-cli does not support each prints one line on stderr and exits 1 — never a
