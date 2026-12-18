@@ -122,3 +122,52 @@
   headless (test ROMs downloaded from their REFERENCES.md URLs); README covers install, keys,
   `--info`, the headless options and the supported cartridge types; the release stays a local
   proof (check: ./checks/m9.sh)
+
+## Items
+
+- [x] (T1) reproduce under a raw pty and fix it in the same increment (attempt 1 was
+  rejected: it changed source — checks/t1_repro.py — with no test file added or changed, and
+  NOTES carries no root-cause diagnosis, so the investigation rides in this first increment;
+  a lone red reproduction cannot ship). Symptom: real terminals (kitty + iTerm, local, no
+  SSH) garble Libbet — black bars across the copyright screen, smeared unreadable tile text,
+  garbled bottom HUD/status during play — while headless `--screenshot` of the same moment is
+  fine (probe 12:15: the colour-stripping openloop capture matches headless 23040/23040, the
+  artefact is below glyph level — every existing terminal check is blind to it). Ship new
+  gb-cli/tests/t1_term.rs, seen red first: drive gb-cli/src/term.rs against a raw pty at
+  160×80 the way the reporter did (one key at a time with pauses: wait the status line, Enter
+  to the floor), parse the stream in true VT order (SGR before glyph, CUP-tracked), rebuild
+  the 160×144 shade image, compare against a headless `--screenshot` reference of the same
+  frame (exact values per checks/png.py semantics, never our own capture); confirm the red
+  with T1's symptom and record the first divergent cell and the red trace in NOTES (the trace
+  the (T1) fix item below cites), then fix the root cause in term.rs — open candidates:
+  per-cell colour state/order in `screen_text`'s SGR emission (it emits SGR only when the
+  colour changes) or the ~24 KB/frame full-screen rewrites tearing a live display — until the
+  test is green and verify.sh stays green; a person's terminal picture then equals the headless
+  picture. (check: cargo test -p gb-cli --test t1_term)
+- [x] (T1) checks/t1_repro.py, the reproduction as a runnable check (green by now — the
+  symptom itself is pinned by t1_term.rs's red-first trace above): drive a raw pty at 160×80
+  the way the reporter did — one key at a time with pauses (wait the status line, Enter to
+  the floor) — parse the stream in true VT order (SGR before glyph, CUP-tracked), rebuild
+  the 160×144 shade image, compare against the headless `--screenshot` reference with
+  `checks/png.py cmp` (exact values, never our own capture); in the same increment extend
+  gb-cli/tests/t1_term.rs with a case that runs the script (a changed test file, red while
+  the script is absent — the TDD gate wants a test file added or changed with any source
+  change) and add the CHECKS.md bullet. (check: python3 checks/t1_repro.py)
+- [x] (T1) fix: the picture a person sees in a terminal equals the headless picture — no
+  black bars / smeared text on the copyright screen, no garbled HUD/status artefacts during
+  play; root cause per T1a's red trace (open candidates: per-cell colour state/order in the
+  emitted SGR stream that colour-stripping captures cannot see, or the ~24 KB/frame
+  full-screen rewrites tearing a live display at 59.7 fps). (check: python3 checks/t1_repro.py)
+- [x] (T1) [ux] re-check (T1): a tester follows the report's own steps the way the reporter
+  did — launch Libbet in a real terminal, watch the copyright screen, Enter into play, watch
+  the bottom status/HUD — and confirms the fault is gone; the check drives that flow (one key
+  at a time, with pauses) and judges the copyright capture against the headless reference of
+  the same moment, and requires a readable status line during play. (check: printf
+  'wait LIBBET\nsleep 3\nscreen /tmp/opencode/t1u.title.txt\nkey Enter\nsleep 3\nscreen
+  /tmp/opencode/t1u.play.txt\nkey Escape\nended\n' | openloop play --size 160x80 --
+  ./target/release/gb-cli roms/libbet.gb && ./target/release/gb-cli --headless --frames 200
+  --screenshot /tmp/opencode/t1u.ref.png roms/libbet.gb && head -72 /tmp/opencode/t1u.title.txt
+  > /tmp/opencode/t1u.game.txt && openloop look /tmp/opencode/t1u.game.txt --ref
+  /tmp/opencode/t1u.ref.png -o /tmp/opencode/t1u.look.png > /tmp/opencode/t1u.look.txt 2>&1
+  && python3 checks/lookgate.py /tmp/opencode/t1u.look.txt && sed -n '73p'
+  /tmp/opencode/t1u.play.txt | grep -q LIBBET)
