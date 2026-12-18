@@ -80,7 +80,7 @@
   rule, exact RGB, no unpainted cells inside the picture; keeps `checks/t1_repro_sizes.py`
   green under the new rule in the same increment. (check: cargo test -p gb-cli --test t2_sizes)
 
-- [ ] (T1) [ux] re-check (T1): a tester follows the report's own steps the way the reporter
+- [x] (T1) [ux] re-check (T1): a tester follows the report's own steps the way the reporter
   would — launch Libbet, watch the copyright screen from the first drawn frame without touching
   the window, one key at a time with pauses — and the terminal picture equals the headless
   picture exactly at the reporter's sizes from the first frame, then quits clean. (check:
