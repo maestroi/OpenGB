@@ -89,7 +89,7 @@
 - [x] fix: land the T1 re-check's own named check — apply checks/t1_ux.py from
   .git/openloop-attempt-20261218-171129.796649239.patch and git commit it (the NOTES-only
   commit filter has dropped it three times) (check: python3 checks/t1_ux.py)
-- [ ] [ux] re-check: checks/t1_ux.py absent (rc2 "No such file or directory", git log --all
+- [x] [ux] re-check: checks/t1_ux.py absent (rc2 "No such file or directory", git log --all
   empty) — steps that showed it: ls checks/t1_ux.py; python3 checks/t1_ux.py;
   git log --all -- checks/t1_ux.py
 
