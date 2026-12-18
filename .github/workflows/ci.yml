@@ -18,10 +18,10 @@ jobs:
             target
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-
-      # Blargg's test ROMs: fetched (sha1-verified) so cargo test can run the
-      # ground-truth individual tests (M5b: all 11 print "Passed"); GOAL "Done
-      # means" wants the outcome runs here, and the [devops]/M9 item extends
-      # this to the rest (cpu_instrs, instr_timing, reference-dmg, --info).
+      # Blargg's test ROMs + reference-dmg.png: fetched (sha1-verified) from
+      # their REFERENCES.md URLs into git-ignored test-roms/, so cargo test can
+      # run the ground-truth tests and the GOAL "Done means" outcome runs below
+      # have their references (outcome 3 compares against reference-dmg.png).
       - run: ./checks/fetch-test-roms.sh
       # gameboy-doctor (MIT, Python — clone only, never run as a binary): its
       # truth logs are outcome 1's log reference (M7). Cloned here so
@@ -31,3 +31,26 @@ jobs:
       # verify.sh = build + tests + clippy -D warnings + fmt check; each of
       # those steps was run locally and passes on this tree today.
       - run: ./verify.sh
+      # GOAL "Done means" outcomes 1–3 and 5, headless. Each step fails on any
+      # wrong output: the ROMs' own result strings and the independent
+      # checks/png.py compare against the downloaded reference-dmg.png.
+      - name: Outcome 1 — cpu_instrs passes all tests over serial
+        run: cargo run -q -p gb-cli -- --headless --serial test-roms/cpu_instrs/cpu_instrs.gb | tail -1 | grep -qx 'Passed all tests'
+      - name: Outcome 2 — instr_timing passes over serial
+        run: cargo run -q -p gb-cli -- --headless --serial test-roms/instr_timing/instr_timing.gb | tail -1 | grep -qx 'Passed'
+      - name: Outcome 3 — dmg-acid2 screenshot is identical to reference-dmg.png
+        run: |
+          cargo run -q -p gb-cli -- --headless --frames 600 --screenshot /tmp/ci-acid2.png roms/dmg-acid2.gb
+          python3 checks/png.py cmp /tmp/ci-acid2.png test-roms/reference-dmg.png | grep -q '^identical'
+      - name: Outcome 5 — --info on the three ROMs
+        run: |
+          info() { cargo run -q -p gb-cli -- --info "$1"; }
+          info roms/dmg-acid2.gb | grep -q '^title: DMG-ACID2$'
+          info roms/dmg-acid2.gb | grep -q '^type: ROM ONLY$'
+          info test-roms/cpu_instrs/cpu_instrs.gb | grep -q '^title: CPU_INSTRS$'
+          info test-roms/cpu_instrs/cpu_instrs.gb | grep -q '^type: MBC1$'
+          info roms/libbet.gb | grep -q '^title: LIBBET$'
+          info roms/libbet.gb | grep -q '^type: ROM ONLY$'
+          for r in roms/dmg-acid2.gb test-roms/cpu_instrs/cpu_instrs.gb roms/libbet.gb; do
+            info "$r" | grep -q '^checksum: ok$' || exit 1
+          done

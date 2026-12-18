@@ -116,3 +116,9 @@ exists (see PLAN.md). The two below run today and can fail:
    is a weak criterion (any non-uniform frame passes) — M8a is not covered only
    by it, since m8.sh's lookshape/cmp gates judge the real picture, so no
    strengthening item; do not treat this bullet as the render gate.
+- **help** (M9): `cargo test -p gb-cli --test help` — the real binary's `--help`
+  exits 0 and lists the flags GOAL.md documents (`--info`, `--headless`,
+  `--frames`, `--screenshot`, `--serial`, `--log`) plus the key map (Backspace =
+  Select); a no-ROM run points at that usage instead of a bare "no ROM given".
+  Seen red pre-change: "gb-cli: unknown flag --help" exit 1, and the no-args
+  message "gb-cli: no ROM given" with no hint.

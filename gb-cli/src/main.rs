@@ -100,6 +100,29 @@ impl Observer for CliObserver {
     }
 }
 
+/// M9 `--help`: the usage a person reads first; the flags and keys are
+/// exactly the ones GOAL.md "How a person uses it" documents.
+fn print_help() -> ! {
+    println!(
+        "gb-cli — play a Game Boy (DMG) ROM in your terminal\n\
+         \n\
+         usage: gb-cli [flags] ROM\n\
+         \n\
+         flags:\n\
+         \x20 --info             print the cartridge header (title, type, sizes,\n\
+         \x20                     checksum) and exit\n\
+         \x20 --headless         run without a terminal\n\
+         \x20 --frames N         frames to run headless (default 4096)\n\
+         \x20 --screenshot PATH  save the final 160x144 screen as a PNG\n\
+         \x20 --serial           print serial (link cable) bytes to stdout\n\
+         \x20 --log FILE         write one Gameboy Doctor line per instruction\n\
+         \n\
+         keys: arrows = Control Pad, X = A, Z = B, Enter = Start,\n\
+         \x20     Backspace = Select; Esc or q quits."
+    );
+    process::exit(0)
+}
+
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     let mut headless = false;
@@ -121,6 +144,7 @@ fn main() {
         match a {
             "--headless" => headless = true,
             "--info" => info = true,
+            "--help" => print_help(),
             "--serial" => serial = true,
             "--frames" => {
                 i += 1;
@@ -155,7 +179,7 @@ fn main() {
         }
         i += 1;
     }
-    let rom_path = rom.unwrap_or_else(|| die("no ROM given"));
+    let rom_path = rom.unwrap_or_else(|| die("no ROM given — run `gb-cli --help` for usage"));
     let bytes =
         fs::read(&rom_path).unwrap_or_else(|e| die(&format!("cannot read {rom_path}: {e}")));
     let cart = Cartridge::load(&bytes)

@@ -26,27 +26,58 @@ cargo build --release
 
 The binary lands in `target/release/gb-cli`.
 
-## Run
-
-Headless mode is what works today — terminal mode arrives at M4 and
-`--info` at M2, so for now every run needs `--headless`:
+## Play
 
 ```sh
-gb-cli --headless --frames 60 --screenshot out.png roms/dmg-acid2.gb
+gb-cli roms/libbet.gb   # any .gb path you point it at
 ```
 
-- `--headless` — required for now; without it gb-cli exits 1 with one line
-  saying terminal mode arrives at M4.
-- `--frames N` — run N frames (default 1) at the Game Boy's own cycle rate.
-- `--screenshot PATH` — save the final 160×144 framebuffer as a grayscale
-  PNG in the four GOAL shades (`#FFFFFF`/`#AAAAAA`/`#555555`/`#000000`).
-- The ROM is any path you point it at. The repo ships two freely licensed
-  ones under `roms/` (see `roms/LICENSES.md`): `dmg-acid2.gb` and
-  `libbet.gb`.
+The 160×144 screen is drawn with half-block characters (two Game Boy rows per
+terminal row), so it needs a terminal of at least 160 columns by 73 rows; a
+smaller terminal gives a one-line message naming the size it needs, not a
+broken picture. A status line under the screen shows the cartridge title and
+the keys. The game runs at the Game Boy's own speed (about 59.7 frames a
+second).
+
+**Keys:** arrow keys = Control Pad, `X` = A, `Z` = B, `Enter` = Start,
+`Backspace` = Select. Buttons pressed together (A + a direction) work as on
+the real console. `Esc` or `q` quits and leaves the terminal as it was.
+
+## `--info`
+
+```sh
+gb-cli --info ROM
+```
+
+Prints the cartridge header — title, cartridge type by name, ROM and RAM
+size, and whether the header checksum is valid — and exits 0.
+
+## Headless (for checks)
+
+```sh
+gb-cli --headless --frames N --screenshot out.png ROM
+```
+
+- `--headless` — run N frames without a terminal and save the final 160×144
+  framebuffer as a grayscale PNG in the four GOAL shades
+  (`#FFFFFF`/`#AAAAAA`/`#555555`/`#000000`).
+- `--frames N` — frames to run (default 4096 — Blargg's test ROMs need it).
+- `--serial` — print every byte the game sends to the serial port (link
+  cable) to stdout.
+- `--log FILE` — write one Gameboy Doctor line per executed instruction.
 
 A missing file, a file too small to be a cartridge, or a cartridge type
 gb-cli does not support each prints one line on stderr and exits 1 — never a
 panic.
+
+## Cartridge types
+
+`ROM ONLY` and `MBC1` (RAM and battery variants) work — MBC1 banking is
+implemented; RAM/battery writes are ignored (save files are a non-goal).
+`MBC3` and `MBC5` headers are recognized and `--info` reports them by name,
+but banking is not implemented, so multi-bank MBC3/MBC5 cartridges do not
+run. The repo ships two freely licensed ROMs under `roms/` (see
+`roms/LICENSES.md`): `dmg-acid2.gb` (MIT) and `libbet.gb` (zlib).
 
 ## Development
 
@@ -55,6 +86,9 @@ panic.
 ```
 
 CI (`.github/workflows/ci.yml`) runs the same gate on every push and pull
-request; `.github/workflows/release.yml` turns a pushed `v*` tag — which
-must match the version in the root `Cargo.toml` — into a GitHub Release
+request plus the GOAL outcomes headless — `cpu_instrs` and `instr_timing`
+over serial, the dmg-acid2 screenshot against `reference-dmg.png`, and
+`--info` on the three ROMs (test ROMs downloaded in CI from their
+REFERENCES.md URLs); `.github/workflows/release.yml` turns a pushed `v*` tag —
+which must match the version in the root `Cargo.toml` — into a GitHub Release
 whose notes are that version's section of `CHANGELOG.md`.
