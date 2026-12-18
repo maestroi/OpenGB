@@ -57,7 +57,7 @@
   ruling), and T1 closes via its [ux] re-check after that lands. (check: python3
   checks/t1_repro_sizes.py)
 
-- [ ] (T3) kitty graphics: detect a kitty-family terminal with the protocol's documented probe
+- [x] (T3) kitty graphics: detect a kitty-family terminal with the protocol's documented probe
   (query action `a=q` followed by DA1) and draw the 160×144 framebuffer as real pixels through
   the kitty graphics protocol (APC G chunks, whole-number scale from the window's pixel size) —
   the goal change replacing GOAL.md's half-block-only picture on capable terminals (ACCEPTANCE
