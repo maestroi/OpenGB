@@ -55,7 +55,7 @@
   ./checks/m5.sh)
 - [x] M6 Timing test passes: TIMA/TMA/TAC, and `instr_timing.gb` reports that it passed over
   serial (exact text looked up by running it) (check: ./checks/m6.sh)
-- [ ] M7a `--log FILE` writes Gameboy Doctor lines: one per executed instruction, before it runs,
+- [x] M7a `--log FILE` writes Gameboy Doctor lines: one per executed instruction, before it runs,
   `A:.. F:.. B:.. C:.. D:.. E:.. H:.. L:.. SP:.. PC:.. PCMEM:..,..,..,..`, and LY reads $90 in log
   mode only (check: cargo run -q -p gb-cli -- --headless --log /tmp/opencode/m7a.log
   roms/dmg-acid2.gb && head -1 /tmp/opencode/m7a.log | grep -qE '^A:[0-9A-F]{2} F:[0-9A-F]{2}
