@@ -37,7 +37,7 @@
 
 ## Items
 
-- [ ] (T2) scale-to-fit terminal picture (goal change — ACCEPTANCE M4 rewritten; the ticket
+- [x] (T2) scale-to-fit terminal picture (goal change — ACCEPTANCE M4 rewritten; the ticket
   outranks GOAL's small-terminal message): the picture scales to the terminal window keeping
   the Game Boy's shape (full-size 1:1 at ≥160×73), no "terminal too small" refusal at usable
   sizes; `checks/m4.sh`'s too-small clause is replaced by a small-terminal gate (80×40 draws
