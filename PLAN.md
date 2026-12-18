@@ -65,7 +65,7 @@
   gb-cli/tests/t1_term.rs with a case that runs the script (a changed test file, red while
   the script is absent — the TDD gate wants a test file added or changed with any source
   change) and add the CHECKS.md bullet. (check: python3 checks/t1_repro.py)
-- [ ] (T1) fix: the picture a person sees in a terminal equals the headless picture — no
+- [x] (T1) fix: the picture a person sees in a terminal equals the headless picture — no
   black bars / smeared text on the copyright screen, no garbled HUD/status artefacts during
   play; root cause per T1a's red trace (open candidates: per-cell colour state/order in the
   emitted SGR stream that colour-stripping captures cannot see, or the ~24 KB/frame
