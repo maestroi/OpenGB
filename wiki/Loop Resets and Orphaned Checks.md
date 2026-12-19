@@ -1,0 +1,17 @@
+# Loop Resets and Orphaned Checks
+
+- **Verified** (git reflog, `git log --all -- checks/t4_ux.py`, PLAN.md:54, NOTES.md): the loop's
+  notes-only auto-resets orphan sessions' landing commits — 23 recorded instances where
+  `checks/t4_ux.py` had landed, then was absent from a clean HEAD (`python3 checks/t4_ux.py`
+  -> rc2 "No such file or directory"). The T4 behaviour itself was never the fault: every
+  recovered copy ran green.
+- **Verified** (this increment): recovery is plain git — `git show <orphan-sha>:checks/t4_ux.py
+  > checks/t4_ux.py` from orphan 0a6e652, sha256
+  9c5cbdeaccc84c5f6adb30257c1e35ef3b1c9091a78b76f162ca926c0d13c047 == the claimed hash; the
+  restored script is green on HEAD ("t4-ux: ok — settle+parity, no strobe (1 clear), resize
+  rebuild, help row, q clean", rc0) and `./verify.sh` stays green (rc0 "all checks passed").
+- **Theory**: a notes-only reset keeps commits whose only change is NOTES.md/PLAN.md, so the
+  restored file must be committed in the SAME commit as the NOTES entry describing it; any
+  separate commit is orphaned again (this is the 24th instance being closed).
+- Related: [[Terminal Graphics]] — the T4/kitty behaviour this script judges was verified green
+  independently; the recurring defect is purely the script's landing, not the product.

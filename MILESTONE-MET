@@ -1,5 +1,5 @@
-cargo test -p gb-cli --test t4_kitty -- t4_strobe
-test t4_strobe ... ok
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.36s
-t4-strobe: ok — settled at 67 frames, Enter reached the floor, 69 images each deleted exactly once, 1 full-screen clear total (entry only), q clean
-./verify.sh -> "verify.sh: all checks passed."
+python3 checks/t4_ux.py
+t4-ux: ok — settle+parity, no strobe (1 clear), resize rebuild, help row, q clean
+rc=0
+./verify.sh
+verify.sh: all checks passed. (rc=0)
