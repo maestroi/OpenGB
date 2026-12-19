@@ -63,6 +63,14 @@ NOTES.md [t3] for history.
 - ruled out: fractional scale-to-fit as the fallback rule — the reopen's
   blotches (250×110 drew 242 cols), scattered dots (180×80 drew a 175×158
   upscale) and white strip (100×40 drew 86 cols) are its uneven blocks.
+ - verified (our build): 173×56 — the T5 ticket's repro (raw pty, no replies →
+   half-block path) — is correct on this tree: s=1 needs 72 rows > 55 avail, so
+   layout() draws s=2, 80×36 cells, centred (off_x=46), 2880/2880 painted, no
+   clipping, 160:72 shape, readable status; first frame AND settled picture
+   identical to the headless s-downscale (proven t1_repro_sizes parser; flipped
+   refs go red: "5760 px differ"). T5 premise false; no t5_sizes test shipped
+   (green-first is not red). NOTES [t5] 1219, evidence .git/openloop-evidence/
+   t5_sizes.txt.
 
 ## Kitty frame cadence (T4-a, verified)
 - The strobe was the kitty frame path retransmitting its put every frame with
