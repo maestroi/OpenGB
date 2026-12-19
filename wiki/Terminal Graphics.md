@@ -64,6 +64,23 @@ NOTES.md [t3] for history.
   blotches (250×110 drew 242 cols), scattered dots (180×80 drew a 175×158
   upscale) and white strip (100×40 drew 86 cols) are its uneven blocks.
 
+## Kitty frame cadence (T4-a, verified)
+- The strobe was the kitty frame path retransmitting its put every frame with
+  no delete (image accumulation). Fix: `graphics::apc_delete()`
+  (`\x1b_Ga=d,d=i,i=1\x1b\\`, id = the frame image's id) before every frame's
+  put in `term.rs::play_kitty`. **Verified** — our build: `cargo test -p gb-cli
+  --test t4_kitty -- t4_strobe` (raw pty answering the documented probe,
+  checks/t4_kitty_pty.py) judges the raw stream: exactly one full-screen clear
+  total (entry only) and every image preceded by exactly one delete; red
+  pre-fix ("69 images, 0 deletes"), green after. The protocol's own rule
+  (graphics-protocol.rst): `a=d,d=i` deletes the image with id i; a delete
+  aborts an upload in flight.
+- Trap: a delete APC carries no `;` — parsers that split ctrl/payload at the
+  first `;` of the whole remainder span two APCs. Find the APC's ST first
+  (base64 payloads never contain ESC), then split. Caught by kitty_graphics's
+  ApCatcher stalling on the new delete; fixed there without weakening its
+  judgments.
+
 ## Open / theory
 - theory: real iTerm2 stacks inline images (home keeps the anchor, images
   persist); no macOS box here to test — the check judges the data, not iTerm2.

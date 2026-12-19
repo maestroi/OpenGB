@@ -1,3 +1,5 @@
-Check: /home/openloop/.local/bin/openloop gate 'plan M4 Terminal shows the game: the 160×144 framebuffer drawn wi' 'plan M8a Libbet boots to its start screens in the terminal — the ' 'plan M8 Libbet plays in terminal (MVP) — rework the MVP gate as a' 'plan (T1) [ux] re-check (T1): a tester follows the report's own s' 'plan (T2) scale-to-fit terminal picture (goal change — ACCEPTANCE' 'plan M10 [ux] Release play: a fresh tester, blind to the author's'
-Output: gate: every acceptance check passes
-./checks/m8.sh -> "m8: ok" rc0; cargo test -p gb-cli --test tmux_fallback -> "1 passed"; ./verify.sh -> "verify.sh: all checks passed." rc0
+cargo test -p gb-cli --test t4_kitty -- t4_strobe
+test t4_strobe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.36s
+t4-strobe: ok — settled at 67 frames, Enter reached the floor, 69 images each deleted exactly once, 1 full-screen clear total (entry only), q clean
+./verify.sh -> "verify.sh: all checks passed."

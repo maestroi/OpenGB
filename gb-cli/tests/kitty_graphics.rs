@@ -79,14 +79,16 @@ impl ApCatcher {
                 }
                 Some(off) => i += off,
             }
-            let Some(semi) = data[i + 3..].iter().position(|&b| b == b';') else {
-                break; // control data cut mid-sequence: resume here
+            let Some(st) = data[i + 3..].windows(2).position(|w| w == b"\x1b\\") else {
+                break; // sequence cut mid-stream: resume at the opener
             };
-            let ctrl = &data[i + 3..i + 3 + semi];
-            let Some(st) = data[i + 3 + semi..].windows(2).position(|w| w == b"\x1b\\") else {
-                break; // payload cut mid-stream: resume here
+            let body = &data[i + 3..i + 3 + st];
+            // control data before the first `;`, payload after — a delete
+            // (`a=d`) carries neither `;` nor payload
+            let (ctrl, payload) = match body.iter().position(|&b| b == b';') {
+                Some(semi) => (&body[..semi], &body[semi + 1..]),
+                None => (body, &[][..]),
             };
-            let payload = &data[i + 3 + semi..i + 3 + semi + st];
             let mut w = None;
             let mut h = None;
             let mut transmit = false;
@@ -121,7 +123,7 @@ impl ApCatcher {
                 self.done = self.image.take();
                 self.completes += 1;
             }
-            self.pos = i + 3 + semi + st + 2;
+            self.pos = i + 3 + st + 2;
             i = self.pos;
         }
         self.pos = self.pos.max(i);

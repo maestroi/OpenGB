@@ -214,6 +214,17 @@ exists (see PLAN.md). The two below run today and can fail:
   "250x110 … diff 2241 px / 180x80 … diff 1390 px / 100x40 … diff 436 px";
   green after: "3 passed". `python3 checks/t1_repro_sizes.py` stays green
   under the new rule in the same increment ("ok — all 4 sizes").
+- **t4-strobe** (T4-a): `cargo test -p gb-cli --test t4_kitty -- t4_strobe` — the
+  real binary on a raw pty answering the kitty probe the way kitty does
+  (checks/t4_kitty_pty.py: APC `a=q` + DA1, CSI 14t/16t), status line waited, title
+  settled, Enter into the floor one key at a time with pauses, then the raw stream's
+  geometry judged: exactly one full-screen clear for the whole run (entry only) and
+  every image preceded by exactly one delete (no accumulation), q clean. Seen red on
+  the pre-fix tree ("image #1 arrived with 0 deletes before it — the previous image
+  is not deleted exactly once (69 images, 0 deletes)"); green after the per-frame
+  delete: "t4-strobe: ok — settled at 67 frames, Enter reached the floor, 69 images
+  each deleted exactly once, 1 full-screen clear total (entry only), q clean".
+  Evidence: `.git/openloop-evidence/t4_strobe.txt`.
 - **tmux-fallback** (M4/M8 regression): `cargo test -p gb-cli --test tmux_fallback`
   — with TMUX set (the env tmux puts in every pane process) and tmux's own DA1
   answer (`ESC[?1;2;4c`, level 4, captured from a real tmux 3.4 pane) injected

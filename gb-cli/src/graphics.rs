@@ -243,6 +243,14 @@ fn csi_t(buf: &[u8], resp: u8) -> Option<(u32, u32)> {
     Some((num(&rest[..end][..semi])?, num(&rest[..end][semi + 1..])?))
 }
 
+/// The delete that precedes every frame's put: image id IMG_ID (the same id
+/// apc_frame transmits), `d=i` the protocol's delete-by-image-id key. Sent
+/// before each frame so the previous image is replaced exactly once — a put
+/// without its delete accumulates images, which is the strobe (T4).
+pub fn apc_delete() -> Vec<u8> {
+    format!("\x1b_Ga=d,d=i,i={IMG_ID}\x1b\\").into_bytes()
+}
+
 /// One frame as APC G chunks: RGB (f=24) at whole-number scale, image id 1,
 /// q=1 (no per-frame acknowledgements to read back), chunked per the
 /// protocol — only the first chunk carries the control data, later chunks

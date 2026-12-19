@@ -370,8 +370,10 @@ fn play(cart: &Cartridge, out: &mut Stdout, cols: u16, rows: u16) -> io::Result<
 
 /// The graphics play loop (T3): the framebuffer as real pixels via the kitty
 /// graphics protocol at the whole-number scale from the window's pixel size.
-/// The status line follows the picture when it fits under it (cell height
-/// from CSI 16t, one row); otherwise the picture stands alone.
+/// Every frame deletes the previous image exactly once before its put (T4's
+/// strobe: a put without its delete accumulates images — the whole picture
+/// blinks). The status line follows the picture when it fits under it (cell
+/// height from CSI 16t, one row); otherwise the picture stands alone.
 fn play_kitty(
     cart: &Cartridge,
     out: &mut Stdout,
@@ -386,6 +388,7 @@ fn play_kitty(
         (picture_rows < rows as usize).then(|| status_text(&title, cols))
     });
     play_loop(cart, |frame| {
+        out.write_all(&graphics::apc_delete())?;
         out.write_all(b"\x1b[H")?;
         out.write_all(&graphics::apc_frame(frame, scale))?;
         if let Some(st) = &status {
