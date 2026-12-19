@@ -253,6 +253,19 @@ exists (see PLAN.md). The two below run today and can fail:
   saved screenshots are 1683330/1685616 px shade 0: only the status line draws, the
   picture never appears in real kitty. Goes green only with the (T6) fix; lands with
   the (T6) reproduce increment, committed together with NOTES.md.
+- **t6-kitty-picture** (T6): `cargo test -p gb-cli --test t6_kitty` — the T6
+  reproduce+fix lock: the real binary on a pty answering with real kitty
+  0.32.2's exact bytes (checks/t6_kitty_pty.py: probe → `ESC_Gi=31;OK` + DA1
+  `ESC[?62;c`, CSI 14t/16t), judging the raw stream: detection settles once
+  (one probe), every image preceded by exactly one delete (t4's cadence), the
+  deleted id is never the previously displayed image id (the no-blank
+  invariant — deleting the displayed id blacks the screen for the whole
+  upload, which is why the picture never appeared in real kitty), the picture
+  area non-blank and exactly equal to a headless `--screenshot` of the same
+  frame count upscaled by the window's whole-number scale (independent png
+  reader). Seen red pre-fix ("image #1 deleted the image id 1 it replaced —
+  the displayed picture is removed before its replacement is complete").
+  Evidence: `.git/openloop-evidence/t6_kitty.txt`.
 - **tmux-fallback** (M4/M8 regression): `cargo test -p gb-cli --test tmux_fallback`
   — with TMUX set (the env tmux puts in every pane process) and tmux's own DA1
   answer (`ESC[?1;2;4c`, level 4, captured from a real tmux 3.4 pane) injected

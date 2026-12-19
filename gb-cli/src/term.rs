@@ -372,8 +372,12 @@ fn play(cart: &Cartridge, out: &mut Stdout, cols: u16, rows: u16) -> io::Result<
 /// graphics protocol at the whole-number scale from the window's pixel size.
 /// Every frame deletes the previous image exactly once before its put (T4's
 /// strobe: a put without its delete accumulates images — the whole picture
-/// blinks). The status line follows the picture when it fits under it (cell
-/// height from CSI 16t, one row); otherwise the picture stands alone.
+/// blinks) — and the ids alternate (T6): the delete removes the image buried
+/// under the displayed one, so the picture is never blanked while its
+/// replacement uploads (a real kitty window stayed black on a delete of the
+/// displayed id: the upload outlasts the frame). The status line follows the
+/// picture when it fits under it (cell height from CSI 16t, one row);
+/// otherwise the picture stands alone.
 fn play_kitty(
     cart: &Cartridge,
     out: &mut Stdout,
@@ -387,14 +391,17 @@ fn play_kitty(
         let picture_rows = (144 * scale).div_ceil(ch as usize);
         (picture_rows < rows as usize).then(|| status_text(&title, cols))
     });
+    let mut img = 0usize;
     play_loop(cart, |frame| {
-        out.write_all(&graphics::apc_delete())?;
+        let id = graphics::IMG_IDS[img];
+        out.write_all(&graphics::apc_delete(id))?;
         out.write_all(b"\x1b[H")?;
-        out.write_all(&graphics::apc_frame(frame, scale))?;
+        out.write_all(&graphics::apc_frame(frame, scale, id))?;
         if let Some(st) = &status {
             out.write_all(st.as_bytes())?;
         }
         out.flush()?;
+        img = (img + 1) % graphics::IMG_IDS.len();
         Ok(true)
     })
 }

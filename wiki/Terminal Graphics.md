@@ -91,6 +91,37 @@ NOTES.md [t3] for history.
   ApCatcher stalling on the new delete; fixed there without weakening its
   judgments.
 
+## Kitty picture in a real window (T6, verified)
+- Real kitty 0.32.2's own answers, dumped from inside a real window: APC
+  `a=q` → `ESC_Gi=31;OK ESC \`; DA1 → `ESC[?62;c` (NOT `?62;22c` — the
+  t4_kitty_pty.py guess; detect() never parses the DA1 answer, so it is
+  inert); CSI 14t → `ESC[4;1275;1320t`; CSI 16t → `ESC[6;17;8t`. Kitty
+  ACCEPTS our chunked full-size frames (`ESC_Gi=1;OK`) — the frame data was
+  never the fault; the probe exchange was never the fault either.
+- The defect (verified, our build in a real window): every frame deleted the
+  very image id it retransmitted, so the displayed picture was removed before
+  its replacement finished uploading — 5.9 MB at s=8 measures 0.061 s to
+  write (~97 MB/s), longer than the 16.7 ms frame — the window is black in
+  almost every sample (lead trace 99.87% shade 0). T4's delete-before-put
+  removed accumulation but introduced this blank window on real kitty.
+  Bisected in a real window: delete-of-displayed id → 2.0% baseline with one
+  85.8% catch; alternating ids → 85.7% at all 4 sample times.
+- The fix (verified): alternate image ids [1,2] — each frame's delete removes
+  the image buried under the displayed one (spec: delete removes the image by
+  id; placements stack, later on top), so the displayed picture is never
+  blanked while its replacement uploads. Real window: the ticket's command →
+  "play: 7 steps passed" rc0, both watches "no flicker"; `cargo test -p
+  gb-cli --test t6_kitty` green (131 images, exact headless parity at f131
+  s=8), red pre-fix. Evidence `.git/openloop-evidence/t6_kitty.txt`.
+- ruled out: same-id retransmit without delete — kitty 0.32.2 does not
+  replace an id's placement (picture never renders, 2.0% at all sample
+  times); the DA1-answer guess as the fault (inert — see above).
+- observation (our build): the kitty path is upload-bound — ~7-16 game-fps
+  against wall clock in a kitty window (5.9 MB/frame); pre-existing since T3
+  (same retransmit), not a T6 regression; the half-block path runs at full
+  speed. The ticket's `sleep 3` catches the boot screen (headless: blank
+  until ~f120).
+
 ## Open / theory
 - theory: real iTerm2 stacks inline images (home keeps the anchor, images
   persist); no macOS box here to test — the check judges the data, not iTerm2.

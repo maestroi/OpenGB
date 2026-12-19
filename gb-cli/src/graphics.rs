@@ -5,7 +5,9 @@
 //!    to the query means the terminal speaks the protocol. When detected, the
 //!    160×144 framebuffer goes out as real pixels: RGB (`f=24`) at a
 //!    whole-number scale from the window's pixel size (CSI 14t), sent as APC G
-//!    chunks (image id 1, `q=1` to silence the per-frame acknowledgements).
+//!    chunks (`q=1` to silence the per-frame acknowledgements; the image ids
+//!    alternate so each frame's delete removes the buried image, never the
+//!    displayed one — T6).
 //! 2. sixel, when the APC probe is unanswered: the documented sixel query is
 //!    DA1 — DEC graphics terminals answer Primary DA with level code 4,
 //!    "Sixel graphics" (xterm's control-sequence reference, "Send Device
@@ -38,9 +40,13 @@ pub enum Backend {
 
 /// The probe's image id (the protocol's own example uses 31).
 const PROBE_ID: u32 = 31;
-/// The frame image's id: every frame retransmits it (a=T replaces the image),
-/// so no placement bookkeeping is needed.
-const IMG_ID: u32 = 1;
+/// The frame image's ids: every frame retransmits, but the ids ALTERNATE
+/// (T6): a frame deletes the id it is about to send — the image buried under
+/// the displayed one — so the displayed picture is never removed before its
+/// replacement is complete. Deleting the displayed id instead blacks the
+/// screen for the whole upload (61 ms at s=8, longer than the 17 ms frame),
+/// which is why the picture never appeared in a real kitty window.
+pub const IMG_IDS: [u32; 2] = [1, 2];
 /// Raw bytes per chunk: 3072 bytes base64-encode to exactly 4096 characters,
 /// a multiple of 4 — the protocol's chunk-size rules.
 const CHUNK: usize = 3072;
@@ -243,19 +249,21 @@ fn csi_t(buf: &[u8], resp: u8) -> Option<(u32, u32)> {
     Some((num(&rest[..end][..semi])?, num(&rest[..end][semi + 1..])?))
 }
 
-/// The delete that precedes every frame's put: image id IMG_ID (the same id
-/// apc_frame transmits), `d=i` the protocol's delete-by-image-id key. Sent
-/// before each frame so the previous image is replaced exactly once — a put
-/// without its delete accumulates images, which is the strobe (T4).
-pub fn apc_delete() -> Vec<u8> {
-    format!("\x1b_Ga=d,d=i,i={IMG_ID}\x1b\\").into_bytes()
+/// The delete that precedes every frame's put: the id the frame is about to
+/// transmit (the image buried under the displayed one — T6), `d=i` the
+/// protocol's delete-by-image-id key. Sent before each frame so the previous
+/// image is replaced exactly once without ever blanking the screen: a put
+/// without its delete accumulates images (the strobe, T4), a delete of the
+/// displayed id blanks the screen until the upload completes (T6).
+pub fn apc_delete(id: u32) -> Vec<u8> {
+    format!("\x1b_Ga=d,d=i,i={id}\x1b\\").into_bytes()
 }
 
-/// One frame as APC G chunks: RGB (f=24) at whole-number scale, image id 1,
-/// q=1 (no per-frame acknowledgements to read back), chunked per the
-/// protocol — only the first chunk carries the control data, later chunks
-/// carry only m.
-pub fn apc_frame(frame: &[u8], scale: usize) -> Vec<u8> {
+/// One frame as APC G chunks: RGB (f=24) at whole-number scale, image id
+/// `id` (the frame's turn in the alternating pair), q=1 (no per-frame
+/// acknowledgements to read back), chunked per the protocol — only the first
+/// chunk carries the control data, later chunks carry only m.
+pub fn apc_frame(frame: &[u8], scale: usize, id: u32) -> Vec<u8> {
     assert!(frame.len() == 160 * 144, "framebuffer must be 160x144");
     let w = 160 * scale;
     let h = 144 * scale;
@@ -278,7 +286,7 @@ pub fn apc_frame(frame: &[u8], scale: usize) -> Vec<u8> {
         let last = (n + 1) * CHUNK >= px.len();
         let m = if last { '0' } else { '1' };
         let ctrl = if n == 0 {
-            format!("a=T,f=24,s={w},v={h},i={IMG_ID},q=1,m={m}")
+            format!("a=T,f=24,s={w},v={h},i={id},q=1,m={m}")
         } else {
             format!("m={m}")
         };
