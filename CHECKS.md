@@ -244,15 +244,23 @@ exists (see PLAN.md). The two below run today and can fail:
   delete: "t4-strobe: ok — settled at 67 frames, Enter reached the floor, 69 images
   each deleted exactly once, 1 full-screen clear total (entry only), q clean".
   Evidence: `.git/openloop-evidence/t4_strobe.txt`.
-- **t6-kitty** (T6): `python3 checks/t6_kitty.py` — the T6 reproduction in a real
-  kitty window (`openloop play --terminal kitty`): the ticket's scenario (title + play,
-  keys one at a time, q) judged against a fresh headless `--screenshot` reference of
-  the same frame count downscaled by the window's whole-number scale (independent
-  reader, never our own capture). RED on the current tree — lead trace 2026-12-19
-  06:54: the ticket's own play command exits rc0 (the watch guard passes) yet both
-  saved screenshots are 1683330/1685616 px shade 0: only the status line draws, the
-  picture never appears in real kitty. Goes green only with the (T6) fix; lands with
-  the (T6) reproduce increment, committed together with NOTES.md.
+- **t6-kitty** (T6): `python3 checks/t6_kitty.py` — the T6 reproduce harness in a
+  real kitty window: the ticket's scenario (`openloop play --terminal kitty --size
+  165x75`: wait LIBBET, sleep 3, screen the title, watch 5s, Enter, watch 5s,
+  sleep 6, screen the play picture, Right/X/Right one key at a time with pauses,
+  q, ended — the watch steps guard flicker/blank/empty via the play rc). Every
+  saved screenshot is judged: in kitty `screen FILE` saves FILE.png (a clean
+  watch saves no FILE), and its picture region — top-left 160s×144s, s =
+  min(W//160, H//144), the image anchored at the cursor home — must equal a
+  fresh headless `--screenshot` of a headless-verified static phase (white boot
+  f40, title A f240 static f110–f360, phase B f700; probes verified identical)
+  downscaled by s, exact RGB, independent PIL reader, never our own capture.
+  Fails on a black picture region (the picture never appears — the T6 defect:
+  1683330 px shade 0, lead trace 06:54), on blank/half-drawn/mid-fade samples
+  (no reference matches), and on a non-zero play rc. Negative control:
+  T6_KITTY_BAD=1 flips the references white<->black — red ("23040 px differ").
+  Unit lock: checks/test_t6_kitty.py (blank/half-drawn/match verdicts).
+  Evidence: `.git/openloop-evidence/t6_kitty.txt`.
 - **t6-kitty-picture** (T6): `cargo test -p gb-cli --test t6_kitty` — the T6
   reproduce+fix lock: the real binary on a pty answering with real kitty
   0.32.2's exact bytes (checks/t6_kitty_pty.py: probe → `ESC_Gi=31;OK` + DA1

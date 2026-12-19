@@ -121,6 +121,21 @@ NOTES.md [t3] for history.
   (same retransmit), not a T6 regression; the half-block path runs at full
   speed. The ticket's `sleep 3` catches the boot screen (headless: blank
   until ~f120).
+- The reproduce harness landed (verified, our build in real kitty,
+  checks/t6_kitty.py): the ticket's scenario drives `openloop play --terminal
+  kitty --size 165x75` (wait LIBBET, sleep 3, screen title, watch 5s, Enter,
+  watch 5s, sleep 6, screen play, Right/X/Right paused, q, ended); `screen
+  FILE` in kitty saves FILE.png (a real screenshot) — a CLEAN `watch` saves no
+  FILE (only a failing one saves its worst sample), so the judgable
+  screenshots are the screen captures. Window 1321×1276 px, s=8, picture
+  anchored at (0,0) (region exact vs headless). Judging: each capture's
+  region must equal a fresh headless reference of a headless-verified static
+  phase exactly — white boot (uniform white until the ~f70–f105 fade-in; the
+  ticket's sleep 3 catches this phase, exact vs f40), title A (static
+  f110–f360; the play screen at ~20 s lands here at 7–16 fps), phase B (static
+  f540+). A black region ("picture never appears"), half-drawn or mid-fade
+  samples match nothing → fail; T6_KITTY_BAD=1 flips the refs → red. Green
+  rc0 on the fixed tree; unit lock checks/test_t6_kitty.py.
 
 ## Open / theory
 - theory: real iTerm2 stacks inline images (home keeps the anchor, images
