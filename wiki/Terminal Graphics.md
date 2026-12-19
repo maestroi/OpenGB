@@ -68,9 +68,11 @@ NOTES.md [t3] for history.
    layout() draws s=2, 80×36 cells, centred (off_x=46), 2880/2880 painted, no
    clipping, 160:72 shape, readable status; first frame AND settled picture
    identical to the headless s-downscale (proven t1_repro_sizes parser; flipped
-   refs go red: "5760 px differ"). T5 premise false; no t5_sizes test shipped
-   (green-first is not red). NOTES [t5] 1219, evidence .git/openloop-evidence/
-   t5_sizes.txt.
+   refs go red: "5760 px differ"). T5 premise false (green-first is not red),
+   so the item is a green ratchet: checks/t5_sizes.py locks 173×56 forever —
+   green "t5-sizes: ok — 173x56 matches its headless reference (shape, painted,
+   status)" rc0, red under T5_SIZES_BAD=1 ("5760 px differ" rc1). NOTES [t5]
+   1219, evidence .git/openloop-evidence/t5_sizes.txt.
 
 ## Kitty frame cadence (T4-a, verified)
 - The strobe was the kitty frame path retransmitting its put every frame with

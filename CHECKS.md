@@ -214,6 +214,25 @@ exists (see PLAN.md). The two below run today and can fail:
   "250x110 … diff 2241 px / 180x80 … diff 1390 px / 100x40 … diff 436 px";
   green after: "3 passed". `python3 checks/t1_repro_sizes.py` stays green
   under the new rule in the same increment ("ok — all 4 sizes").
+- **t5-sizes** (M4/T5): `python3 checks/t5_sizes.py` — the permanent lock at the
+  reporter's size 173×56 (the premise-false ruling's green ratchet: the fault
+  does not reproduce on this tree — NOTES [t5] 1219, wiki Terminal Graphics —
+  so no red-first test exists; this check locks the size forever). Raw pty at
+  173×56 with nothing answering the probes (the reported half-block path), wait
+  the status line, let the title settle, rebuild the raw VT stream in true VT
+  order with the proven checks/t1_repro_sizes.py parser (never a new scratch
+  parser), compare the first drawn frame and the settled picture exactly against
+  a fresh headless `--screenshot` of the same frame count downscaled by the
+  integer-scale rule (uniform s×s blocks, darkest per channel, exact RGB,
+  independent reader: PIL — never our own capture); asserts the 160:72 shape at
+  a whole scale, no unpainted cells inside the picture, no clipping, a readable
+  black-on-white status row. Seen red on a deliberately corrupted reference
+  (`T5_SIZES_BAD=1`: "first frame: 5760 px differ; first divergent cell: row 0
+  col 0: terminal #FFFFFF vs headless #000000" rc1); green on the current tree:
+  "t5-sizes: ok — 173x56 matches its headless reference (shape, painted,
+  status)" rc0. `cargo test -p gb-cli --test t2_sizes` ("3 passed") and
+  `python3 checks/t1_repro_sizes.py` ("ok — all 4 sizes") stay green in the same
+  increment. Evidence: `.git/openloop-evidence/t5_sizes.txt`.
 - **t4-strobe** (T4-a): `cargo test -p gb-cli --test t4_kitty -- t4_strobe` — the
   real binary on a raw pty answering the kitty probe the way kitty does
   (checks/t4_kitty_pty.py: APC `a=q` + DA1, CSI 14t/16t), status line waited, title

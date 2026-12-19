@@ -1,5 +1,5 @@
-python3 checks/t4_ux.py
-t4-ux: ok — settle+parity, no strobe (1 clear), resize rebuild, help row, q clean
+python3 checks/t5_sizes.py
+173x56: settled at 199 frames; first frame captured; geometry s=2 pic=80x36 off_x=46 painted=2880/2880 bounds=True centred=True shape160:72=True; status row: 'LIBBET  arrows: d-pad  X: A  Z: B  Enter: Start  Backspace: Select  Esc/q: quit'
+173x56: first frame and settled picture identical to the headless reference
+t5-sizes: ok — 173x56 matches its headless reference (shape, painted, status)
 rc=0
-./verify.sh
-verify.sh: all checks passed. (rc=0)
