@@ -14,8 +14,8 @@ User reports from the web UI. The lead files each open `- [ ]` ticket into PLAN.
 - [x] T3 · feature · urgent · 2026-12-18 14:12 -> (T3) kitty graphics, (T3) sixel+iTerm+fallback
   Draw the game as real pixels using the terminal's graphics support (kitty's graphics protocol, iTerm inline images, sixel) so it looks crisp at a fixed pixel size in any window, scaled by whole numbers; fall back to the current half-block drawing only when the terminal supports none of them. Today any window smaller than 160x73 characters shrinks the picture until text turns into black blobs (seen in kitty and iTerm), and at sizes in between the patterns break up. This also replaces the half-block-only wording in GOAL.md for the terminal picture.
 
-- [~] T4 · bug · urgent · 2026-12-18 23:48 -> (T4) reproduce + fix, (T4) [ux] re-check
+- [x] T4 · bug · urgent · 2026-12-18 23:48 -> (T4) reproduce + fix, (T4) [ux] re-check
   In kitty the game picture flickers constantly, like a strobe light: the whole picture blinks while Libbet runs, it is not usable to play. The picture also stays at a fixed spot in the top-left: after resizing the window, an older copy of the screen (the story text) stays visible to the right of it, and the key help line is drawn in two pieces, half under the picture and half cut off on the right edge.
 
-- [~] T5 · bug · urgent · 2026-12-18 23:48 -> (T5) reproduce + fix, (T5) [ux] re-check
+- [~] T5 · bug · urgent · 2026-12-18 23:48 -> (T5) ratchet, (T5) [ux] re-check
   In a terminal without kitty/sixel/iTerm graphics (Terminator, 173x56) the half-block picture of Libbet is unreadable: the title screen shows only a few huge squashed black blocks in the middle of a white screen, nothing like the game text, and the picture is much wider than tall.
