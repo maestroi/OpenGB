@@ -1,5 +1,5 @@
-python3 checks/t5_sizes.py
-173x56: settled at 199 frames; first frame captured; geometry s=2 pic=80x36 off_x=46 painted=2880/2880 bounds=True centred=True shape160:72=True; status row: 'LIBBET  arrows: d-pad  X: A  Z: B  Enter: Start  Backspace: Select  Esc/q: quit'
-173x56: first frame and settled picture identical to the headless reference
-t5-sizes: ok — 173x56 matches its headless reference (shape, painted, status)
-rc=0
+cargo test -p gb-cli --test t6_kitty && ./verify.sh
+test t6_kitty ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 39.74s
+verify.sh: all checks passed.
+CHECK_RC=0
