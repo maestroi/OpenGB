@@ -244,6 +244,15 @@ exists (see PLAN.md). The two below run today and can fail:
   delete: "t4-strobe: ok — settled at 67 frames, Enter reached the floor, 69 images
   each deleted exactly once, 1 full-screen clear total (entry only), q clean".
   Evidence: `.git/openloop-evidence/t4_strobe.txt`.
+- **t6-kitty** (T6): `python3 checks/t6_kitty.py` — the T6 reproduction in a real
+  kitty window (`openloop play --terminal kitty`): the ticket's scenario (title + play,
+  keys one at a time, q) judged against a fresh headless `--screenshot` reference of
+  the same frame count downscaled by the window's whole-number scale (independent
+  reader, never our own capture). RED on the current tree — lead trace 2026-12-19
+  06:54: the ticket's own play command exits rc0 (the watch guard passes) yet both
+  saved screenshots are 1683330/1685616 px shade 0: only the status line draws, the
+  picture never appears in real kitty. Goes green only with the (T6) fix; lands with
+  the (T6) reproduce increment, committed together with NOTES.md.
 - **tmux-fallback** (M4/M8 regression): `cargo test -p gb-cli --test tmux_fallback`
   — with TMUX set (the env tmux puts in every pane process) and tmux's own DA1
   answer (`ESC[?1;2;4c`, level 4, captured from a real tmux 3.4 pane) injected
