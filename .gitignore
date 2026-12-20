@@ -1,0 +1,19 @@
+# openloop: build output, caches and debug dumps never belong in git
+target/
+# test ROMs, reference images and cloned tools: downloaded at test time, never committed
+test-roms/
+node_modules/
+__pycache__/
+*.pyc
+*.o
+*.so
+*.dylib
+*.dll
+*.exe
+*.rlib
+*.rmeta
+*.profraw
+*.dmp
+core
+.DS_Store
+/target

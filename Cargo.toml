@@ -1,0 +1,13 @@
+[workspace]
+members = ["gb-core", "gb-cli"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+# The kitty frame is a scale-8 RGB image. An unoptimized debug build emits it
+# too slowly for the title to move on within the terminal checks' wait, so the
+# frontend is optimized even in dev builds.
+[profile.dev.package.gb-cli]
+opt-level = 1

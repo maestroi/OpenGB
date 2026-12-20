@@ -1,0 +1,44 @@
+name: Release
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The tag must match the version in the root Cargo.toml (single source).
+      - name: Check the tag matches the manifest version
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          version="$(sed -n 's/^version = "\([^"]*\)".*/\1/p' Cargo.toml | head -1)"
+          if [ "$tag" != "v$version" ]; then
+            echo "tag $tag does not match manifest version v$version" >&2
+            exit 1
+          fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build the linux x86_64 release binary
+        run: cargo build --release -p gb-cli
+      # This version's CHANGELOG.md section becomes the release notes.
+      - name: Extract the CHANGELOG section for this version
+        run: |
+          awk -v h="## $VERSION" '
+            $0 == h { insec = 1; print; next }
+            insec && /^## / { exit }
+            insec { print }
+          ' CHANGELOG.md > release-notes.md
+          test -s release-notes.md || { echo "no CHANGELOG.md section for $VERSION" >&2; exit 1; }
+          cat release-notes.md
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp target/release/gb-cli gb-cli-linux-x86_64
+          gh release create "$TAG" gb-cli-linux-x86_64 \
+            --title "$TAG" --notes-file release-notes.md

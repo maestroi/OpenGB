@@ -21,3 +21,6 @@
 - https://github.com/pinobatch/libbet/releases — release notes (reset combo, tutorial floor, instructions screen).
 - https://github.com/pinobatch/libbet/releases/download/v0.08/libbet.gb — the game ROM (ROM ONLY, sha1 bc173e97e0f9509051de84b33b0ce9ee3184e04e).
 - https://user-images.githubusercontent.com/13617183/47114879-ff63f380-d22a-11e8-8129-665107cea2f3.gif — what Libbet looks like (from the v0.01 release; later versions add screens).
+- https://raw.githubusercontent.com/kovidgoyal/kitty/master/docs/graphics-protocol.rst — the kitty terminal graphics protocol spec (APC G image transfer, the `a=q`+DA1 support probe, chunking, placement) — T3.
+- https://iterm2.com/documentation-images.html — iTerm2 inline images protocol (OSC 1337 `File=`, Feature Reporting detection; notes iTerm2 also answers the kitty APC G protocol) — T3.
+- https://en.wikipedia.org/wiki/Sixel — sixel bitmap-graphics escape sequences (DCS `Pq`…ST, colour registers, RLE) — T3 fallback for sixel terminals.

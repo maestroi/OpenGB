@@ -1,0 +1,7 @@
+[package]
+name = "gb-core"
+version.workspace = true
+edition.workspace = true
+description = "Pure Game Boy (DMG) core: no I/O, no unsafe"
+
+[dependencies]

@@ -1,0 +1,500 @@
+//! term.rs — the terminal frontend (M4 + T2 + T3): raw mode, the picture drawn
+//! with half-block characters (two Game Boy rows per terminal row), scaled to
+//! fill the window while keeping the Game Boy's shape, centred (1:1 at
+//! ≥160×73 — T2's goal change replaces the old one-line "needs 160×73"
+//! refusal). A short window used to drop to a half-size darkest-block
+//! picture, which turned title text into blobs; the picture now uses the
+//! rows the window has. Each output pixel averages its source block, and a
+//! block that is mostly dark keeps its darkest shade so title strokes stay
+//! readable.
+//! A status line with the cartridge title and the keys, and the key map
+//! (arrows = Control Pad, X = A, Z = B, Enter = Start, Backspace = Select;
+//! Esc or q quits). GOAL.md "How a person uses it", as rewritten by TICKETS T2.
+//!
+//! T3: when the terminal answers a real-pixel protocol's documented probe
+//! (graphics.rs: kitty APC G first, then sixel's DA1 level-4 answer, then
+//! iTerm2 Feature Reporting's FILE), the picture goes out as real pixels;
+//! every other terminal keeps the half-block path untouched.
+//!
+//! Drawing rule: a terminal cell covers two GB rows; its character lights the
+//! halves that are not white — ▀ top, ▄ bottom, █ both, a space when both are
+//! white — so the lit/unlit picture survives a colour-stripped capture (that
+//! is exactly how `openloop look` decodes terminal captures); the fg/bg
+//! truecolors carry the four greys for the eye. When scaled, each output
+//! pixel averages its source block, unless the block is mostly dark.
+
+use std::fmt::Write as _;
+use std::io::{self, Stdout, Write};
+use std::time::{Duration, Instant};
+
+use crossterm::cursor::{Hide, Show};
+use crossterm::event::{self, Event, KeyCode, KeyEventKind};
+use crossterm::queue;
+use crossterm::terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen};
+
+use gb_core::cartridge::Cartridge;
+use gb_core::gb::{Gb, CYCLES_PER_FRAME};
+use gb_core::mmu::{BTN_A, BTN_B, BTN_DOWN, BTN_LEFT, BTN_RIGHT, BTN_SELECT, BTN_START, BTN_UP};
+
+use crate::graphics;
+pub use crate::graphics::SHADES;
+
+/// Window-fit layout: the largest 160×72 picture that fits the window
+/// (cols × rows-1), keeping that shape. 1:1 at ≥160×73; the picture is
+/// centred horizontally; the status line takes one row below it. A short
+/// window uses the rows it has, so the picture stays as large as the
+/// terminal allows.
+pub struct Layout {
+    pub pic_cols: usize, // picture width in GB pixels (= terminal cells)
+    pub pic_rows: usize, // picture height in terminal rows (2 GB rows each)
+    pub off_x: usize,    // leading margin cells
+}
+
+/// The layout for a cols×rows terminal: 1:1 when 160×72 fits, otherwise the
+/// largest 160:72 picture that fits cols × (rows-1), centred. None only when
+/// nothing drawable remains (no column or no picture row + status row).
+pub fn layout(cols: u16, rows: u16) -> Option<Layout> {
+    if cols < 1 || rows < 2 {
+        return None;
+    }
+    let (cols, avail) = (cols as u64, rows as u64 - 1);
+    let (pic_cols, pic_rows) = if cols >= 160 && avail >= 72 {
+        (160, 72)
+    } else if cols * 72 <= avail * 160 {
+        (cols, (cols * 72 / 160).max(1))
+    } else {
+        ((avail * 160 / 72).max(1).min(cols), avail)
+    };
+    Some(Layout {
+        pic_cols: pic_cols as usize,
+        pic_rows: pic_rows as usize,
+        off_x: ((cols - pic_cols) / 2) as usize,
+    })
+}
+
+/// The 160×144 framebuffer resampled to pic_cols × 2·pic_rows: every output
+/// pixel is the average shade of its source block, rounded to the nearest
+/// shade, unless at least 34% of the block is dark (shade 2 or 3): then the
+/// pixel is the darkest shade in the block, so a text stroke stays dark
+/// instead of washing out to grey. At 1:1 each block is one pixel, so the
+/// mapping is the identity. A centre sample drops one-pixel text strokes;
+/// taking the darkest pixel of every block fills those strokes into blobs.
+fn scale(frame: &[u8], l: &Layout) -> Vec<u8> {
+    let pw = l.pic_cols;
+    let ph = 2 * l.pic_rows;
+    let mut out = vec![0u8; pw * ph];
+    for y in 0..ph {
+        let y0 = y * 144 / ph;
+        let y1 = (((y + 1) * 144).div_ceil(ph).max(y0 + 1)).min(144);
+        for x in 0..pw {
+            let x0 = x * 160 / pw;
+            let x1 = (((x + 1) * 160).div_ceil(pw).max(x0 + 1)).min(160);
+            let mut sum = 0u32;
+            let mut n = 0u32;
+            let mut dark = 0u32;
+            let mut max_shade = 0u8;
+            for yy in y0..y1 {
+                for xx in x0..x1 {
+                    let shade = frame[yy * 160 + xx] & 3;
+                    sum += shade as u32;
+                    n += 1;
+                    if shade >= 2 {
+                        dark += 1;
+                    }
+                    max_shade = max_shade.max(shade);
+                }
+            }
+            out[y * pw + x] = if dark * 100 >= n * 34 {
+                max_shade
+            } else {
+                ((sum + n / 2) / n) as u8
+            };
+        }
+    }
+    out
+}
+
+const W: usize = 160;
+const PICTURE_ROWS: usize = 72; // terminal rows of picture
+/// A key press holds its button this long. Terminals without key-release
+/// events report a held key by repeating it, which refreshes the hold; a
+/// single tap therefore releases by itself instead of sticking.
+const HOLD: Duration = Duration::from_millis(250);
+
+/// The 160×144 framebuffer (shade indices 0–3) as 72 rows × 160 characters:
+/// ' ' when both GB rows are white (shade 0), '▀' top lit, '▄' bottom lit,
+/// '█' both — lit = not white, the rule look decodes captures by.
+pub fn half_block_chars(frame: &[u8]) -> Vec<char> {
+    assert!(frame.len() == W * 144, "framebuffer must be 160×144");
+    let mut out = Vec::with_capacity(W * PICTURE_ROWS);
+    for y in 0..PICTURE_ROWS {
+        for x in 0..W {
+            let top = frame[2 * y * W + x] != 0;
+            let bot = frame[(2 * y + 1) * W + x] != 0;
+            out.push(match (top, bot) {
+                (false, false) => ' ',
+                (true, false) => '▀',
+                (false, true) => '▄',
+                (true, true) => '█',
+            });
+        }
+    }
+    out
+}
+
+/// One full frame of terminal output for a cols×rows window: cursor home, the
+/// scaled picture rows with their truecolors, then the status line. No
+/// clear-screen: callers redraw in place, every frame (a per-frame clear would
+/// flicker). Every cell — lit or not — carries the colours its glyph must
+/// paint, emitted whenever they differ from what we last emitted: the
+/// terminal's SGR state persists across frames, so a cell that emits nothing
+/// inherits the previous cell's colours (an unlit cell paints its bg — a white
+/// cell inheriting a dark bg is T1's black bar). Every line is padded to
+/// exactly `cols` visible cells with NBSPs: tmux's capture trims trailing
+/// ASCII spaces, which would shrink the decoded frame below the window width
+/// and drop an all-white last row; NBSPs are invisible and decode as unlit,
+/// exactly like the spaces they replace. The padding counts visible cells, not
+/// chars — escape sequences are not cells (counting them left rows short, so
+/// their tails kept the previous frame's content: T1's smeared text).
+pub fn screen_text_sized(frame: &[u8], title: &str, cols: u16, rows: u16) -> Option<String> {
+    let l = layout(cols, rows)?;
+    let scaled = scale(frame, &l);
+    let pw = l.pic_cols;
+    let mut lines: Vec<String> = Vec::with_capacity(l.pic_rows + 1);
+    let mut fg: Option<(u8, u8, u8)> = None;
+    let mut bg: Option<(u8, u8, u8)> = None;
+    for y in 0..l.pic_rows {
+        let mut row = String::with_capacity(cols as usize * 4);
+        // The centring margin: unlit cells (a space paints only its bg).
+        for _ in 0..l.off_x {
+            let cf = fg.unwrap_or(SHADES[0]);
+            push_cell(&mut row, &mut fg, &mut bg, ' ', cf, SHADES[0]);
+        }
+        for x in 0..pw {
+            let top = scaled[2 * y * pw + x];
+            let bot = scaled[(2 * y + 1) * pw + x];
+            // fg = the colour the glyph paints, bg = the half the glyph
+            // leaves to the background (a space paints only its bg).
+            let c = match (top != 0, bot != 0) {
+                (false, false) => ' ',
+                (true, false) => '▀',
+                (false, true) => '▄',
+                (true, true) => '█',
+            };
+            let (cf, cb) = match c {
+                ' ' => (fg.unwrap_or(SHADES[0]), SHADES[0]),
+                '▀' => (SHADES[(top & 3) as usize], SHADES[(bot & 3) as usize]),
+                '▄' => (SHADES[(bot & 3) as usize], SHADES[(top & 3) as usize]),
+                _ => (SHADES[(top & 3) as usize], SHADES[(bot & 3) as usize]),
+            };
+            push_cell(&mut row, &mut fg, &mut bg, c, cf, cb);
+        }
+        pad_row(&mut row);
+        // Right margin cells carry their own white background. A bare NBSP
+        // inherits the last picture cell, so a row that ends on black paints
+        // the margin black while the left margin stays white.
+        for _ in (l.off_x + pw)..cols as usize {
+            let cf = fg.unwrap_or(SHADES[0]);
+            push_cell(&mut row, &mut fg, &mut bg, '\u{a0}', cf, SHADES[0]);
+        }
+        lines.push(row);
+    }
+    let mut s = String::with_capacity(cols as usize * (rows as usize + 1) * 6);
+    s.push_str("\x1b[H");
+    for (i, line) in lines.iter().enumerate() {
+        if i > 0 {
+            s.push_str("\r\n");
+        }
+        s.push_str(line);
+    }
+    s.push_str("\r\n");
+    // Status colours go out immediately before the status text. The picture
+    // changes SGR as it draws, so a reset written before the picture is gone
+    // by the time the status is printed and the status inherits the last
+    // picture cell — black on black on a title row.
+    let _ = write!(s, "\x1b[38;2;0;0;0m\x1b[48;2;255;255;255m");
+    // The status holds exactly `cols` visible cells: truncated to the window
+    // width (it never wraps), no escapes in it, so chars() counts cells.
+    s.push_str(&status_text(title, cols));
+    // A wide, short window can leave rows under the status. Paint them white
+    // so the terminal's own background does not show through as a black band.
+    let painted = l.pic_rows + 1;
+    if painted < rows as usize {
+        let _ = write!(s, "\x1b[48;2;255;255;255m");
+        for _ in painted..rows as usize {
+            s.push_str("\r\n");
+            for _ in 0..cols {
+                s.push('\u{a0}');
+            }
+        }
+    }
+    Some(s)
+}
+
+/// The status line (cartridge title + keys), exactly `cols` visible cells:
+/// truncated to the window width (it never wraps), no escapes in it, so
+/// chars() counts cells; trailing ASCII spaces become NBSPs (pad_row).
+fn status_text(title: &str, cols: u16) -> String {
+    let mut status: String =
+        format!("{title}  arrows: d-pad  X: A  Z: B  Enter: Start  Backspace: Select  Esc/q: quit")
+            .chars()
+            .take(cols as usize)
+            .collect();
+    pad_row(&mut status);
+    for _ in status.chars().count()..cols as usize {
+        status.push('\u{a0}');
+    }
+    status
+}
+
+/// The 1:1 frame (GOAL.md's 160×73 layout — what ≥160×73 terminals get).
+pub fn screen_text(frame: &[u8], title: &str) -> String {
+    screen_text_sized(frame, title, W as u16, (PICTURE_ROWS + 1) as u16)
+        .expect("160x73 always has a layout")
+}
+
+/// One cell with its fg/bg SGR, emitted on change (see screen_text_sized).
+fn push_cell(
+    row: &mut String,
+    fg: &mut Option<(u8, u8, u8)>,
+    bg: &mut Option<(u8, u8, u8)>,
+    c: char,
+    cf: (u8, u8, u8),
+    cb: (u8, u8, u8),
+) {
+    if *fg != Some(cf) {
+        let _ = write!(row, "\x1b[38;2;{};{};{}m", cf.0, cf.1, cf.2);
+        *fg = Some(cf);
+    }
+    if *bg != Some(cb) {
+        let _ = write!(row, "\x1b[48;2;{};{};{}m", cb.0, cb.1, cb.2);
+        *bg = Some(cb);
+    }
+    row.push(c);
+}
+
+/// Trailing ASCII spaces become NBSPs (tmux's capture trims spaces; NBSPs are
+/// invisible and decode as unlit, exactly like the spaces they replace), so
+/// the row holds exactly 160 visible cells. The row's last ' ' cell emitted
+/// bg=white, so the NBSPs inherit white.
+fn pad_row(row: &mut String) {
+    let keep = row.trim_end_matches(' ').len();
+    let pad = row.len() - keep;
+    row.truncate(keep);
+    for _ in 0..pad {
+        row.push('\u{a0}');
+    }
+}
+
+/// Run the game in the terminal until Esc or q. The terminal is left as it
+/// was — alternate screen left, raw mode off — even on panic or error.
+/// cols×rows is the terminal window the picture scales to (T2); main.rs has
+/// already refused sizes with no drawable layout.
+pub fn run(cart: &Cartridge, cols: u16, rows: u16) -> io::Result<()> {
+    terminal::enable_raw_mode()?;
+    let mut out = io::stdout();
+    queue!(out, EnterAlternateScreen, Clear(ClearType::All), Hide)?;
+    out.flush()?;
+    let _restore = Restore;
+    // T3's goal change: when the terminal answers a real-pixel protocol's
+    // documented probe (kitty APC G, else sixel DA1, else iTerm2 Feature
+    // Reporting — graphics.rs), the picture goes out as real pixels; every
+    // other terminal keeps the half-block path below, untouched.
+    match graphics::detect() {
+        Some(graphics::Backend::Kitty(w, h)) => play_kitty(cart, &mut out, (w, h), cols, rows),
+        Some(graphics::Backend::Sixel) => play_sixel(cart, &mut out, cols, rows),
+        Some(graphics::Backend::ITerm) => play_iterm(cart, &mut out),
+        None => play(cart, &mut out, cols, rows),
+    }
+}
+
+/// Puts the terminal back on Drop, so a panic cannot leave it raw.
+struct Restore;
+
+impl Drop for Restore {
+    fn drop(&mut self) {
+        let _ = crossterm::execute!(io::stdout(), LeaveAlternateScreen, Show);
+        let _ = terminal::disable_raw_mode();
+    }
+}
+
+/// The play loop: input, one Game Boy frame, one redraw, paced at the
+/// console's own 59.73 frames/s (CYCLES_PER_FRAME / 4.194304 MHz). `draw`
+/// paints the framebuffer; Ok(false) stops the loop.
+fn play_loop(cart: &Cartridge, mut draw: impl FnMut(&[u8]) -> io::Result<bool>) -> io::Result<()> {
+    let mut gb = Gb::new(cart);
+    let frame_dur = Duration::from_secs_f64(CYCLES_PER_FRAME as f64 / 4_194_304.0);
+    let mut next = Instant::now() + frame_dur;
+    let mut buttons: u8 = 0;
+    let mut held = [None::<Instant>; 8];
+    // A tap must stay down for the frame that follows it. A slow redraw can
+    // outlast HOLD, and releasing before that frame drops the press.
+    let mut fresh = [false; 8];
+    loop {
+        while event::poll(Duration::ZERO)? {
+            if let Event::Key(k) = event::read()? {
+                match k.code {
+                    KeyCode::Char('q') | KeyCode::Esc if k.kind == KeyEventKind::Press => {
+                        return Ok(());
+                    }
+                    KeyCode::Char('x') | KeyCode::Char('X') => {
+                        set(&mut buttons, &mut held, &mut fresh, BTN_A, k.kind);
+                    }
+                    KeyCode::Char('z') | KeyCode::Char('Z') => {
+                        set(&mut buttons, &mut held, &mut fresh, BTN_B, k.kind);
+                    }
+                    KeyCode::Enter => set(&mut buttons, &mut held, &mut fresh, BTN_START, k.kind),
+                    KeyCode::Backspace => {
+                        set(&mut buttons, &mut held, &mut fresh, BTN_SELECT, k.kind);
+                    }
+                    KeyCode::Up => set(&mut buttons, &mut held, &mut fresh, BTN_UP, k.kind),
+                    KeyCode::Down => set(&mut buttons, &mut held, &mut fresh, BTN_DOWN, k.kind),
+                    KeyCode::Left => set(&mut buttons, &mut held, &mut fresh, BTN_LEFT, k.kind),
+                    KeyCode::Right => set(&mut buttons, &mut held, &mut fresh, BTN_RIGHT, k.kind),
+                    _ => {}
+                }
+            }
+        }
+        // release holds that timed out (no release event will come)
+        let now = Instant::now();
+        for (i, t) in held.iter_mut().enumerate() {
+            if fresh[i] {
+                continue;
+            }
+            if buttons & (1 << i) != 0 && !t.is_some_and(|t| now.duration_since(t) < HOLD) {
+                buttons &= !(1 << i);
+            }
+        }
+        gb.mmu_mut().set_buttons(buttons);
+        gb.step(CYCLES_PER_FRAME);
+        fresh = [false; 8];
+        if !draw(gb.frame_buffer())? {
+            return Ok(());
+        }
+        let now = Instant::now();
+        if next < now {
+            next = now; // behind real time: resync instead of drifting
+        }
+        let sleep = next.saturating_duration_since(now);
+        next += frame_dur;
+        std::thread::sleep(sleep);
+    }
+}
+
+/// The half-block play loop: one full screen_text_sized frame per game frame.
+/// The window size is read again every frame. Terminals often report 80×24
+/// until the window is mapped, and a later resize never reached a size that
+/// was captured only at startup — the picture then stayed inside that first
+/// rectangle while the rest of the window stayed black.
+fn play(cart: &Cartridge, out: &mut Stdout, cols: u16, rows: u16) -> io::Result<()> {
+    let title = cart.title().to_string();
+    let mut cols = cols;
+    let mut rows = rows;
+    play_loop(cart, |frame| {
+        if let Ok((c, r)) = terminal::size() {
+            if c >= 1 && r >= 2 && (c, r) != (cols, rows) {
+                cols = c;
+                rows = r;
+                queue!(out, Clear(ClearType::All))?;
+            }
+        }
+        match screen_text_sized(frame, &title, cols, rows) {
+            Some(text) => {
+                out.write_all(text.as_bytes())?;
+                out.flush()?;
+                Ok(true)
+            }
+            // main.rs refuses sizes without a layout before the loop starts.
+            None => Ok(false),
+        }
+    })
+}
+
+/// The graphics play loop (T3): the framebuffer as real pixels via the kitty
+/// graphics protocol at the whole-number scale from the window's pixel size.
+/// Every frame deletes the previous image exactly once before its put (T4's
+/// strobe: a put without its delete accumulates images — the whole picture
+/// blinks) — and the ids alternate (T6): the delete removes the image buried
+/// under the displayed one, so the picture is never blanked while its
+/// replacement uploads (a real kitty window stayed black on a delete of the
+/// displayed id: the upload outlasts the frame). The status line follows the
+/// picture when it fits under it (cell height from CSI 16t, one row);
+/// otherwise the picture stands alone.
+fn play_kitty(
+    cart: &Cartridge,
+    out: &mut Stdout,
+    win: (u32, u32),
+    cols: u16,
+    rows: u16,
+) -> io::Result<()> {
+    let scale = ((win.0 / 160).min(win.1 / 144)).max(1) as usize;
+    let title = cart.title().to_string();
+    let status = graphics::cell_height().and_then(|ch| {
+        let picture_rows = (144 * scale).div_ceil(ch as usize);
+        (picture_rows < rows as usize).then(|| status_text(&title, cols))
+    });
+    let mut img = 0usize;
+    play_loop(cart, |frame| {
+        let id = graphics::IMG_IDS[img];
+        out.write_all(&graphics::apc_delete(id))?;
+        out.write_all(b"\x1b[H")?;
+        out.write_all(&graphics::apc_frame(frame, scale, id))?;
+        if let Some(st) = &status {
+            out.write_all(st.as_bytes())?;
+        }
+        out.flush()?;
+        img = (img + 1) % graphics::IMG_IDS.len();
+        Ok(true)
+    })
+}
+
+/// The sixel play loop (T3): the framebuffer as a DCS sixel image per frame
+/// (graphics.rs), at native 160×144 — the picture stands alone, no status
+/// line (the image owns the grid).
+fn play_sixel(cart: &Cartridge, out: &mut Stdout, cols: u16, rows: u16) -> io::Result<()> {
+    let scale = graphics::window_pixels()
+        .map(|(w, h)| ((w / 160).min(h / 144)).max(1) as usize)
+        .unwrap_or(1);
+    let title = cart.title().to_string();
+    let status = status_text(&title, cols);
+    let _ = rows;
+    play_loop(cart, |frame| {
+        out.write_all(b"\x1b[H")?;
+        out.write_all(&graphics::sixel_frame(frame, scale))?;
+        out.write_all(b"\r\n")?;
+        out.write_all(status.as_bytes())?;
+        out.flush()?;
+        Ok(true)
+    })
+}
+
+/// The iTerm2 play loop (T3): the framebuffer as an OSC 1337;File= inline
+/// image per frame (graphics.rs), at native 160×144.
+fn play_iterm(cart: &Cartridge, out: &mut Stdout) -> io::Result<()> {
+    play_loop(cart, |frame| {
+        out.write_all(b"\x1b[H")?;
+        out.write_all(&graphics::iterm_frame(frame))?;
+        out.flush()?;
+        Ok(true)
+    })
+}
+
+/// Press or release one button (bit = BTN_*), remembering when it was held.
+fn set(
+    buttons: &mut u8,
+    held: &mut [Option<Instant>; 8],
+    fresh: &mut [bool; 8],
+    bit: u8,
+    kind: KeyEventKind,
+) {
+    let i = bit.trailing_zeros() as usize;
+    if kind == KeyEventKind::Release {
+        *buttons &= !bit;
+        held[i] = None;
+        fresh[i] = false;
+    } else {
+        *buttons |= bit;
+        held[i] = Some(Instant::now());
+        fresh[i] = true;
+    }
+}

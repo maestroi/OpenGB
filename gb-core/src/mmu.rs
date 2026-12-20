@@ -1,0 +1,356 @@
+//! MMU: address map + DMG I/O registers (Pan Docs memory map). Pure: no I/O.
+//!
+//! M4 scope: ROM ONLY carts (roms/dmg-acid2.gb, roms/libbet.gb are 32KB).
+//! MBC1 banking lands with the CPU test ROMs (M5); writes to $0000–$1FFF are
+//! ignored until then. The joypad ($FF00) reads the BTN_* bits set through
+//! [`Mmu::set_buttons`] (Pan Docs "Joypad Input": pressed = bit 0).
+
+/// Cartridge RAM / open-bus read value when nothing is mapped there.
+const OPEN_BUS: u8 = 0xFF;
+
+/// JOYP button bits (Pan Docs "Joypad Input"): one bit per physical button;
+/// the CLI's key map sets them, $FF00 reads a pressed button as 0.
+pub const BTN_A: u8 = 1 << 0;
+pub const BTN_B: u8 = 1 << 1;
+pub const BTN_SELECT: u8 = 1 << 2;
+pub const BTN_START: u8 = 1 << 3;
+pub const BTN_RIGHT: u8 = 1 << 4;
+pub const BTN_LEFT: u8 = 1 << 5;
+pub const BTN_UP: u8 = 1 << 6;
+pub const BTN_DOWN: u8 = 1 << 7;
+
+/// DIV runs at 1/16384 Hz: one tick per 256 CPU cycles.
+/// Timer (Pan Docs "Timers"): TAC ($FF07) bit 2 enables; the low bits pick
+/// the TIMA increment rate — 4096/262144/65536/16384 Hz = one increment per
+/// 1024/16/64/256 CPU cycles. On overflow TIMA reloads TMA and IF bit 2 is
+/// requested.
+const TIMER_PERIODS: [u32; 4] = [1024, 16, 64, 256];
+
+pub struct Mmu {
+    rom: Vec<u8>,
+    vram: [u8; 0x2000],
+    wram: [u8; 0x2000], // 8KB DMG WRAM; $C000–$FDFF mirrors $C000–$DFFF
+    hram: [u8; 0x7F],
+    io: [u8; 0x80],
+    oam: [u8; 0xA0],
+    ie: u8,
+    div_acc: u32,
+    tima_acc: u32,
+    buttons: u8,
+    serial_out: Vec<u8>, // link-cable bytes sent since the last take
+    // Cartridge mapper. ROM ONLY ignores writes. MBC1 (Pan Docs "MBC1"):
+    // 5-bit ROM bank ($2000–$3FFF, 0→1), 2-bit upper register, banking mode,
+    // RAM gate. MBC3/MBC5: 7- or 9-bit ROM bank (0→1), RAM bank, RAM gate.
+    kind: crate::cartridge::CartKind,
+    rom_bank: u16,
+    rom_bank_hi: u8,
+    ram_bank: u8,
+    mode1: bool,
+    ram_on: bool,
+    ram: Vec<u8>,
+    log_mode: bool, // M7a: LY ($FF44) reads $90 (GOAL "Gameboy Doctor")
+}
+
+impl Mmu {
+    /// Post-boot DMG state per GOAL.md "Facts": LCDC=$91, STAT=$85, BGP=$FC,
+    /// DIV=$AB, IF=$E1, IE=$00; everything else zero.
+    pub fn new(cart: &crate::cartridge::Cartridge) -> Mmu {
+        let mut io = [0u8; 0x80];
+        io[0x00] = 0xCF; // joypad: selects set, no buttons
+        io[0x04] = 0xAB; // DIV
+        io[0x0F] = 0xE1; // IF
+        io[0x40] = 0x91; // LCDC
+        io[0x41] = 0x85; // STAT
+        io[0x47] = 0xFC; // BGP
+        Mmu {
+            rom: cart.bytes().to_vec(),
+            vram: [0; 0x2000],
+            wram: [0; 0x2000],
+            hram: [0; 0x7F],
+            io,
+            oam: [0; 0xA0],
+            ie: 0x00,
+            div_acc: 0,
+            tima_acc: 0,
+            buttons: 0,
+            serial_out: Vec::new(),
+            kind: cart.kind(),
+            rom_bank: 1, // power-on state reads bank 1 at $4000–$7FFF
+            rom_bank_hi: 0,
+            ram_bank: 0,
+            mode1: false,
+            ram_on: false,
+            ram: vec![0xFF; cart.sizes().1 as usize],
+            log_mode: false,
+        }
+    }
+
+    /// M7a log mode (GOAL "Gameboy Doctor"): "Its logs assume LY ($FF44)
+    /// always reads $90: in `--log` mode only, LY reads $90." The real LY
+    /// keeps advancing in the PPU; only reads see $90.
+    pub fn set_log_mode(&mut self) {
+        self.log_mode = true;
+    }
+
+    /// Banked ROM read. $0000–$3FFF is bank 0 except MBC1 mode 1, where the
+    /// upper bank bits select that region too. $4000–$7FFF is the current ROM
+    /// bank; bank 0 reads as bank 1. Out-of-range banks mirror the ROM.
+    fn read_rom(&self, addr: u16) -> u8 {
+        let bank = if addr < 0x4000 {
+            if self.kind == crate::cartridge::CartKind::Mbc1 && self.mode1 {
+                ((self.rom_bank_hi as usize) << 5) % self.rom_banks()
+            } else {
+                0
+            }
+        } else {
+            self.mapped_rom_bank()
+        };
+        let off = bank * 0x4000 + (addr & 0x3FFF) as usize;
+        if self.rom.is_empty() {
+            0
+        } else {
+            self.rom[off % self.rom.len()]
+        }
+    }
+
+    fn rom_banks(&self) -> usize {
+        (self.rom.len() / 0x4000).max(1)
+    }
+
+    fn mapped_rom_bank(&self) -> usize {
+        let banks = self.rom_banks();
+        let raw = match self.kind {
+            crate::cartridge::CartKind::RomOnly => 1,
+            crate::cartridge::CartKind::Mbc1 => {
+                let low = (self.rom_bank as u8) & 0x1F;
+                let low = if low == 0 { 1 } else { low };
+                ((self.rom_bank_hi as usize) << 5) | low as usize
+            }
+            crate::cartridge::CartKind::Mbc3 => {
+                let b = self.rom_bank as usize;
+                if b == 0 {
+                    1
+                } else {
+                    b
+                }
+            }
+            crate::cartridge::CartKind::Mbc5 => self.rom_bank as usize,
+        };
+        raw % banks
+    }
+
+    fn read_ram(&self, addr: u16) -> u8 {
+        if !self.ram_on || self.ram.is_empty() {
+            return OPEN_BUS;
+        }
+        let bank = match self.kind {
+            crate::cartridge::CartKind::Mbc1 if self.mode1 => self.rom_bank_hi as usize,
+            crate::cartridge::CartKind::Mbc3 | crate::cartridge::CartKind::Mbc5 => {
+                // MBC3 values $08–$0C select RTC registers, not RAM banks.
+                if self.kind == crate::cartridge::CartKind::Mbc3 && self.ram_bank >= 0x08 {
+                    return 0;
+                }
+                self.ram_bank as usize
+            }
+            _ => 0,
+        };
+        let off = bank * 0x2000 + (addr - 0xA000) as usize;
+        self.ram.get(off).copied().unwrap_or(OPEN_BUS)
+    }
+
+    fn write_ram(&mut self, addr: u16, v: u8) {
+        if !self.ram_on || self.ram.is_empty() {
+            return;
+        }
+        let bank = match self.kind {
+            crate::cartridge::CartKind::Mbc1 if self.mode1 => self.rom_bank_hi as usize,
+            crate::cartridge::CartKind::Mbc3 | crate::cartridge::CartKind::Mbc5 => {
+                if self.kind == crate::cartridge::CartKind::Mbc3 && self.ram_bank >= 0x08 {
+                    return;
+                }
+                self.ram_bank as usize
+            }
+            _ => 0,
+        };
+        let off = bank * 0x2000 + (addr - 0xA000) as usize;
+        if let Some(slot) = self.ram.get_mut(off) {
+            *slot = v;
+        }
+    }
+
+    fn write_mapper(&mut self, addr: u16, v: u8) {
+        match self.kind {
+            crate::cartridge::CartKind::RomOnly => {}
+            crate::cartridge::CartKind::Mbc1 => match addr {
+                0x0000..=0x1FFF => self.ram_on = (v & 0x0F) == 0x0A,
+                0x2000..=0x3FFF => self.rom_bank = u16::from(v & 0x1F),
+                0x4000..=0x5FFF => self.rom_bank_hi = v & 3,
+                _ => self.mode1 = v & 1 != 0,
+            },
+            crate::cartridge::CartKind::Mbc3 => match addr {
+                0x0000..=0x1FFF => self.ram_on = (v & 0x0F) == 0x0A,
+                0x2000..=0x3FFF => self.rom_bank = u16::from(v & 0x7F),
+                0x4000..=0x5FFF => self.ram_bank = v,
+                _ => {} // RTC latch; clock registers stay at 0
+            },
+            crate::cartridge::CartKind::Mbc5 => match addr {
+                0x0000..=0x1FFF => self.ram_on = (v & 0x0F) == 0x0A,
+                0x2000..=0x2FFF => {
+                    self.rom_bank = (self.rom_bank & 0x100) | u16::from(v);
+                }
+                0x3000..=0x3FFF => {
+                    self.rom_bank = (self.rom_bank & 0xFF) | (u16::from(v & 1) << 8);
+                }
+                0x4000..=0x5FFF => self.ram_bank = v & 0x0F,
+                _ => {}
+            },
+        }
+    }
+
+    /// OAM DMA (Pan Docs "OAM DMA"): a write to $FF46 copies 160 bytes from
+    /// $xx00–$xx9F into OAM. Games copy the sprite table here every frame.
+    fn oam_dma(&mut self, page: u8) {
+        let src = u16::from(page) << 8;
+        for i in 0..0xA0u16 {
+            let b = self.read(src + i);
+            self.oam[i as usize] = b;
+        }
+    }
+
+    pub fn read(&self, addr: u16) -> u8 {
+        match addr {
+            0x0000..=0x7FFF => self.read_rom(addr),
+            0x8000..=0x9FFF => self.vram[(addr - 0x8000) as usize],
+            0xA000..=0xBFFF => self.read_ram(addr),
+            0xC000..=0xFDFF => self.wram[(addr & 0x1FFF) as usize],
+            0xFE00..=0xFE9F => self.oam[(addr - 0xFE00) as usize],
+            0xFEA0..=0xFEFF => OPEN_BUS,
+            0xFF00..=0xFF7F => {
+                if addr == 0xFF00 {
+                    self.read_joypad()
+                } else if addr == 0xFF44 && self.log_mode {
+                    0x90 // log mode: LY reads $90 (M7a)
+                } else {
+                    self.io[(addr - 0xFF00) as usize]
+                }
+            }
+            0xFF80..=0xFFFE => self.hram[(addr - 0xFF80) as usize],
+            _ => self.ie, // $FFFF
+        }
+    }
+
+    /// JOYP read (Pan Docs "Joypad Input"): bits 5/4 of $FF00 select which
+    /// group reads into the lower nibble — bit 5 = 0 → buttons (bit3 Start,
+    /// bit2 Select, bit1 B, bit0 A), bit 4 = 0 → d-pad (bit3 Down, bit2 Up,
+    /// bit1 Left, bit0 Right); a pressed button reads as 0, so both groups
+    /// selected ($30) read $F. The select bits stay readable in bits 5/4.
+    fn read_joypad(&self) -> u8 {
+        let sel = self.io[0];
+        let mut nib = 0x0F;
+        if (sel & 0x10) == 0 {
+            let pressed = (((self.buttons & BTN_DOWN) != 0) as u8) << 3
+                | (((self.buttons & BTN_UP) != 0) as u8) << 2
+                | (((self.buttons & BTN_LEFT) != 0) as u8) << 1
+                | ((self.buttons & BTN_RIGHT) != 0) as u8;
+            nib &= !pressed;
+        }
+        if (sel & 0x20) == 0 {
+            let pressed = (((self.buttons & BTN_START) != 0) as u8) << 3
+                | (((self.buttons & BTN_SELECT) != 0) as u8) << 2
+                | (((self.buttons & BTN_B) != 0) as u8) << 1
+                | ((self.buttons & BTN_A) != 0) as u8;
+            nib &= !pressed;
+        }
+        (sel & 0x30) | nib
+    }
+
+    /// Set the pressed buttons (BTN_* bits) for the next $FF00 reads.
+    pub fn set_buttons(&mut self, pressed: u8) {
+        self.buttons = pressed;
+    }
+
+    /// Link-cable bytes sent since the last call: each SB write followed by
+    /// an $81 SC write produced one. Pure channel — the CLI prints them.
+    pub fn take_serial(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.serial_out)
+    }
+
+    pub fn write(&mut self, addr: u16, v: u8) {
+        match addr {
+            0x0000..=0x7FFF => self.write_mapper(addr, v),
+            0x8000..=0x9FFF => self.vram[(addr - 0x8000) as usize] = v,
+            0xA000..=0xBFFF => self.write_ram(addr, v),
+            0xC000..=0xFDFF => self.wram[(addr & 0x1FFF) as usize] = v,
+            0xFE00..=0xFE9F => self.oam[(addr - 0xFE00) as usize] = v,
+            0xFEA0..=0xFEFF => {}
+            0xFF00..=0xFF7F => {
+                let o = (addr - 0xFF00) as usize;
+                match o {
+                    0x04 => {
+                        self.io[0x04] = 0; // writing DIV resets it
+                        self.div_acc = 0;
+                    }
+                    0x46 => {
+                        self.io[0x46] = v;
+                        self.oam_dma(v);
+                    }
+                    0x01 => self.io[o] = v, // SB holds the character
+                    0x02 => {
+                        self.io[o] = v;
+                        if v & 0x80 != 0 {
+                            // SC bit7: start the transfer — the SB byte
+                            // leaves (GOAL.md / Blargg's readme: character
+                            // to SB, then $81 to SC).
+                            self.serial_out.push(self.io[0x01]);
+                            self.io[0x0F] |= 0x08; // serial interrupt request
+                        }
+                    }
+                    _ => self.io[o] = v,
+                }
+            }
+            0xFF80..=0xFFFE => self.hram[(addr - 0xFF80) as usize] = v,
+            _ => self.ie = v, // $FFFF
+        }
+    }
+
+    /// DIV runs at 1/16384 Hz: one tick per 256 CPU cycles.
+    pub fn tick(&mut self, cycles: u32) {
+        self.div_acc += cycles;
+        while self.div_acc >= 256 {
+            self.div_acc -= 256;
+            self.io[0x04] = self.io[0x04].wrapping_add(1);
+        }
+        if self.io[0x07] & 0x04 != 0 {
+            let period = TIMER_PERIODS[(self.io[0x07] & 3) as usize];
+            self.tima_acc += cycles;
+            while self.tima_acc >= period {
+                self.tima_acc -= period;
+                let t = self.io[0x05].wrapping_add(1);
+                if t == 0 {
+                    self.io[0x0F] |= 0x04; // timer interrupt request
+                    self.io[0x05] = self.io[0x06]; // reload TMA
+                } else {
+                    self.io[0x05] = t;
+                }
+            }
+        }
+    }
+
+    /// PPU writes LY/STAT and friends here (no side effects on these).
+    pub fn io_set(&mut self, off: u8, v: u8) {
+        self.io[off as usize] = v;
+    }
+
+    pub fn io_get(&self, off: u8) -> u8 {
+        self.io[off as usize]
+    }
+
+    pub fn ie_value(&self) -> u8 {
+        self.ie
+    }
+
+    /// Acknowledge interrupt(s): clear the given IF bits.
+    pub fn ack_interrupt(&mut self, mask: u8) {
+        self.io[0x0F] &= !mask;
+    }
+}
