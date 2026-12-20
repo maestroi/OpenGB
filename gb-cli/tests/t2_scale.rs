@@ -4,10 +4,10 @@
 //! status line, watch the picture settle), captures the raw VT stream, parses
 //! it in true VT order (SGR before glyph, \x1b[H homes), rebuilds the scaled
 //! picture (80x36 cells -> 80x72 GB pixels, half-block rule) and compares it,
-//! exactly, against a headless --screenshot of the same frame count downscaled
-//! 2x2 (block max — the documented scale rule: a half is lit iff either source
-//! pixel is lit, the shade shown is the darkest present). The headless path is
-//! the reference, never our own capture.
+//! exactly, against a headless --screenshot of the same frame count resampled
+//! nearest-neighbour to 80x72 (each output pixel is the source pixel at the
+//! centre of its block). The headless path is the reference, never our own
+//! capture.
 //!
 //! Red on the pre-T2 binary: it prints "terminal too small: needs 160x73, got
 //! 80x40" and exits — there is no picture to compare at all.
@@ -177,22 +177,21 @@ fn blank(img: &[u8]) -> bool {
     img.chunks(3).all(|c| c == &img[0..3])
 }
 
-/// The documented 80x40 scale rule: every output GB pixel is the darkest
-/// (smallest RGB value) of its 2x2 source block.
+/// The 80x40 scale rule: every output GB pixel is the source pixel at the
+/// centre of its block, the same centre term.rs samples.
 fn downscale_2x2(px: &[u8]) -> Vec<u8> {
-    let mut out = vec![0u8; PIC_COLS * PIC_ROWS * 3];
-    for y in 0..PIC_ROWS {
-        for x in 0..PIC_COLS {
-            let mut m = [255u8; 3];
-            for dy in 0..2 {
-                for dx in 0..2 {
-                    let i = ((2 * y + dy) * 160 + (2 * x + dx)) * 3;
-                    for k in 0..3 {
-                        m[k] = m[k].min(px[i + k]);
-                    }
-                }
-            }
-            out[(y * PIC_COLS + x) * 3..][..3].copy_from_slice(&m);
+    let (pw, ph) = (PIC_COLS, PIC_ROWS);
+    let mut out = vec![0u8; pw * ph * 3];
+    for y in 0..ph {
+        let y0 = (y * 144 / ph).min(143);
+        let y1 = (((y + 1) * 144).div_ceil(ph).max(y0 + 1)).min(144);
+        let yy = (y0 + y1 - 1) / 2;
+        for x in 0..pw {
+            let x0 = (x * 160 / pw).min(159);
+            let x1 = (((x + 1) * 160).div_ceil(pw).max(x0 + 1)).min(160);
+            let xx = (x0 + x1 - 1) / 2;
+            let i = (yy * 160 + xx) * 3;
+            out[(y * pw + x) * 3..][..3].copy_from_slice(&px[i..i + 3]);
         }
     }
     out
@@ -421,7 +420,7 @@ fn small_terminal_draws_a_scaled_picture_of_the_headless_frame() {
         }
     }
     let report = format!(
-        "frames={frames}\n80x72 image vs headless 2x2-downscaled screenshot: diff {n_diff} px\nfirst divergent pixel: {}",
+        "frames={frames}\n80x72 image vs headless nearest-neighbour screenshot: diff {n_diff} px\nfirst divergent pixel: {}",
         match first {
             Some((y, x, o, r)) => format!("row {y} col {x}: terminal #{:02X}{:02X}{:02X} vs headless #{:02X}{:02X}{:02X}", o.0, o.1, o.2, r.0, r.1, r.2),
             None => "none".to_string(),

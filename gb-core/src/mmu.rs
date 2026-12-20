@@ -38,16 +38,16 @@ pub struct Mmu {
     tima_acc: u32,
     buttons: u8,
     serial_out: Vec<u8>, // link-cable bytes sent since the last take
-    // MBC1 (Pan Docs "MBC1"): 5-bit ROM bank register ($0000–$3FFF, 0→1),
-    // 2-bit upper register ($4000–$5FFF, only for >512KiB ROMs), banking
-    // mode ($6000–$7FFF), RAM gate (writes with $0A low nibble). The test
-    // ROMs are ≤64KiB no-RAM MBC1, so the low region stays bank 0 and the
-    // mode/hi registers have no observable effect.
-    mbc1: bool,
-    rom_bank: u8,
+    // Cartridge mapper. ROM ONLY ignores writes. MBC1 (Pan Docs "MBC1"):
+    // 5-bit ROM bank ($2000–$3FFF, 0→1), 2-bit upper register, banking mode,
+    // RAM gate. MBC3/MBC5: 7- or 9-bit ROM bank (0→1), RAM bank, RAM gate.
+    kind: crate::cartridge::CartKind,
+    rom_bank: u16,
     rom_bank_hi: u8,
+    ram_bank: u8,
     mode1: bool,
     ram_on: bool,
+    ram: Vec<u8>,
     log_mode: bool, // M7a: LY ($FF44) reads $90 (GOAL "Gameboy Doctor")
 }
 
@@ -74,11 +74,13 @@ impl Mmu {
             tima_acc: 0,
             buttons: 0,
             serial_out: Vec::new(),
-            mbc1: cart.kind() == crate::cartridge::CartKind::Mbc1,
+            kind: cart.kind(),
             rom_bank: 1, // power-on state reads bank 1 at $4000–$7FFF
             rom_bank_hi: 0,
+            ram_bank: 0,
             mode1: false,
             ram_on: false,
+            ram: vec![0xFF; cart.sizes().1 as usize],
             log_mode: false,
         }
     }
@@ -90,27 +92,18 @@ impl Mmu {
         self.log_mode = true;
     }
 
-    /// MBC1 banked ROM read: $0000–$3FFF is bank 0, $4000–$7FFF is the 5-bit
-    /// bank register with the 0→1 translation (Pan Docs "MBC1"). Out-of-range
-    /// banks mirror the ROM.
+    /// Banked ROM read. $0000–$3FFF is bank 0 except MBC1 mode 1, where the
+    /// upper bank bits select that region too. $4000–$7FFF is the current ROM
+    /// bank; bank 0 reads as bank 1. Out-of-range banks mirror the ROM.
     fn read_rom(&self, addr: u16) -> u8 {
-        if !self.mbc1 {
-            let i = if self.rom.len() >= 0x8000 {
-                addr as usize
-            } else {
-                (addr & 0x3FFF) as usize // 32KB cart mirrors
-            };
-            return *self.rom.get(i).unwrap_or(&0);
-        }
         let bank = if addr < 0x4000 {
-            0
-        } else {
-            let b = self.rom_bank & 0x1F;
-            if b == 0 {
-                1
+            if self.kind == crate::cartridge::CartKind::Mbc1 && self.mode1 {
+                ((self.rom_bank_hi as usize) << 5) % self.rom_banks()
             } else {
-                b as usize
+                0
             }
+        } else {
+            self.mapped_rom_bank()
         };
         let off = bank * 0x4000 + (addr & 0x3FFF) as usize;
         if self.rom.is_empty() {
@@ -120,11 +113,115 @@ impl Mmu {
         }
     }
 
+    fn rom_banks(&self) -> usize {
+        (self.rom.len() / 0x4000).max(1)
+    }
+
+    fn mapped_rom_bank(&self) -> usize {
+        let banks = self.rom_banks();
+        let raw = match self.kind {
+            crate::cartridge::CartKind::RomOnly => 1,
+            crate::cartridge::CartKind::Mbc1 => {
+                let low = (self.rom_bank as u8) & 0x1F;
+                let low = if low == 0 { 1 } else { low };
+                ((self.rom_bank_hi as usize) << 5) | low as usize
+            }
+            crate::cartridge::CartKind::Mbc3 => {
+                let b = self.rom_bank as usize;
+                if b == 0 {
+                    1
+                } else {
+                    b
+                }
+            }
+            crate::cartridge::CartKind::Mbc5 => self.rom_bank as usize,
+        };
+        raw % banks
+    }
+
+    fn read_ram(&self, addr: u16) -> u8 {
+        if !self.ram_on || self.ram.is_empty() {
+            return OPEN_BUS;
+        }
+        let bank = match self.kind {
+            crate::cartridge::CartKind::Mbc1 if self.mode1 => self.rom_bank_hi as usize,
+            crate::cartridge::CartKind::Mbc3 | crate::cartridge::CartKind::Mbc5 => {
+                // MBC3 values $08–$0C select RTC registers, not RAM banks.
+                if self.kind == crate::cartridge::CartKind::Mbc3 && self.ram_bank >= 0x08 {
+                    return 0;
+                }
+                self.ram_bank as usize
+            }
+            _ => 0,
+        };
+        let off = bank * 0x2000 + (addr - 0xA000) as usize;
+        self.ram.get(off).copied().unwrap_or(OPEN_BUS)
+    }
+
+    fn write_ram(&mut self, addr: u16, v: u8) {
+        if !self.ram_on || self.ram.is_empty() {
+            return;
+        }
+        let bank = match self.kind {
+            crate::cartridge::CartKind::Mbc1 if self.mode1 => self.rom_bank_hi as usize,
+            crate::cartridge::CartKind::Mbc3 | crate::cartridge::CartKind::Mbc5 => {
+                if self.kind == crate::cartridge::CartKind::Mbc3 && self.ram_bank >= 0x08 {
+                    return;
+                }
+                self.ram_bank as usize
+            }
+            _ => 0,
+        };
+        let off = bank * 0x2000 + (addr - 0xA000) as usize;
+        if let Some(slot) = self.ram.get_mut(off) {
+            *slot = v;
+        }
+    }
+
+    fn write_mapper(&mut self, addr: u16, v: u8) {
+        match self.kind {
+            crate::cartridge::CartKind::RomOnly => {}
+            crate::cartridge::CartKind::Mbc1 => match addr {
+                0x0000..=0x1FFF => self.ram_on = (v & 0x0F) == 0x0A,
+                0x2000..=0x3FFF => self.rom_bank = u16::from(v & 0x1F),
+                0x4000..=0x5FFF => self.rom_bank_hi = v & 3,
+                _ => self.mode1 = v & 1 != 0,
+            },
+            crate::cartridge::CartKind::Mbc3 => match addr {
+                0x0000..=0x1FFF => self.ram_on = (v & 0x0F) == 0x0A,
+                0x2000..=0x3FFF => self.rom_bank = u16::from(v & 0x7F),
+                0x4000..=0x5FFF => self.ram_bank = v,
+                _ => {} // RTC latch; clock registers stay at 0
+            },
+            crate::cartridge::CartKind::Mbc5 => match addr {
+                0x0000..=0x1FFF => self.ram_on = (v & 0x0F) == 0x0A,
+                0x2000..=0x2FFF => {
+                    self.rom_bank = (self.rom_bank & 0x100) | u16::from(v);
+                }
+                0x3000..=0x3FFF => {
+                    self.rom_bank = (self.rom_bank & 0xFF) | (u16::from(v & 1) << 8);
+                }
+                0x4000..=0x5FFF => self.ram_bank = v & 0x0F,
+                _ => {}
+            },
+        }
+    }
+
+    /// OAM DMA (Pan Docs "OAM DMA"): a write to $FF46 copies 160 bytes from
+    /// $xx00–$xx9F into OAM. Games copy the sprite table here every frame.
+    fn oam_dma(&mut self, page: u8) {
+        let src = u16::from(page) << 8;
+        for i in 0..0xA0u16 {
+            let b = self.read(src + i);
+            self.oam[i as usize] = b;
+        }
+    }
+
     pub fn read(&self, addr: u16) -> u8 {
         match addr {
             0x0000..=0x7FFF => self.read_rom(addr),
             0x8000..=0x9FFF => self.vram[(addr - 0x8000) as usize],
-            0xA000..=0xBFFF => OPEN_BUS, // no cart RAM on the M3a carts
+            0xA000..=0xBFFF => self.read_ram(addr),
             0xC000..=0xFDFF => self.wram[(addr & 0x1FFF) as usize],
             0xFE00..=0xFE9F => self.oam[(addr - 0xFE00) as usize],
             0xFEA0..=0xFEFF => OPEN_BUS,
@@ -180,23 +277,9 @@ impl Mmu {
 
     pub fn write(&mut self, addr: u16, v: u8) {
         match addr {
-            0x0000..=0x7FFF => {
-                // MBC1 control registers (Pan Docs "MBC1"); ROM writes are
-                // otherwise ignored.
-                if self.mbc1 {
-                    match addr {
-                        0x0000..=0x1FFF => {
-                            self.ram_on = (v & 0x0F) == 0x0A;
-                            self.rom_bank = v & 0x1F;
-                        }
-                        0x2000..=0x3FFF => self.rom_bank = v & 0x1F,
-                        0x4000..=0x5FFF => self.rom_bank_hi = v & 3,
-                        _ => self.mode1 = v & 1 != 0,
-                    }
-                }
-            }
+            0x0000..=0x7FFF => self.write_mapper(addr, v),
             0x8000..=0x9FFF => self.vram[(addr - 0x8000) as usize] = v,
-            0xA000..=0xBFFF => {} // no cart RAM
+            0xA000..=0xBFFF => self.write_ram(addr, v),
             0xC000..=0xFDFF => self.wram[(addr & 0x1FFF) as usize] = v,
             0xFE00..=0xFE9F => self.oam[(addr - 0xFE00) as usize] = v,
             0xFEA0..=0xFEFF => {}
@@ -206,6 +289,10 @@ impl Mmu {
                     0x04 => {
                         self.io[0x04] = 0; // writing DIV resets it
                         self.div_acc = 0;
+                    }
+                    0x46 => {
+                        self.io[0x46] = v;
+                        self.oam_dma(v);
                     }
                     0x01 => self.io[o] = v, // SB holds the character
                     0x02 => {

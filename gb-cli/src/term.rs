@@ -1,10 +1,11 @@
 //! term.rs — the terminal frontend (M4 + T2 + T3): raw mode, the picture drawn
-//! with half-block characters (two Game Boy rows per terminal row) at a
-//! whole-number scale that fits the window, centred (1:1 at ≥160×73 — T2's
-//! goal change replaces the old one-line "needs 160×73" refusal; T2's reopen
-//! replaces the fractional scale-to-fit with integer scales, so every window
-//! size shows an even picture), a
-//! status line with the cartridge title and the keys, and the key map
+//! with half-block characters (two Game Boy rows per terminal row), scaled to
+//! fill the window while keeping the Game Boy's shape, centred (1:1 at
+//! ≥160×73 — T2's goal change replaces the old one-line "needs 160×73"
+//! refusal). A short window used to drop to a half-size darkest-block
+//! picture, which turned title text into blobs; the picture now uses the
+//! rows the window has, sampled nearest-neighbour so the text stays readable.
+//! A status line with the cartridge title and the keys, and the key map
 //! (arrows = Control Pad, X = A, Z = B, Enter = Start, Backspace = Select;
 //! Esc or q quits). GOAL.md "How a person uses it", as rewritten by TICKETS T2.
 //!
@@ -17,9 +18,8 @@
 //! halves that are not white — ▀ top, ▄ bottom, █ both, a space when both are
 //! white — so the lit/unlit picture survives a colour-stripped capture (that
 //! is exactly how `openloop look` decodes terminal captures); the fg/bg
-//! truecolors carry the four greys for the eye. When scaled, each cell covers
-//! a block of source pixels and shows the darkest of them (a half is lit iff
-//! any of its source pixels is lit).
+//! truecolors carry the four greys for the eye. When scaled, each output
+//! pixel is the source pixel at the centre of its block.
 
 use std::fmt::Write as _;
 use std::io::{self, Stdout, Write};
@@ -37,57 +37,43 @@ use gb_core::mmu::{BTN_A, BTN_B, BTN_DOWN, BTN_LEFT, BTN_RIGHT, BTN_SELECT, BTN_
 use crate::graphics;
 pub use crate::graphics::SHADES;
 
-/// Integer-scale layout (T2 reopen): the largest picture that fits at a
-/// whole-number scale — s ∈ {1,2,4,8}, each dividing 160 and 72 evenly, so
-/// every output block is the same size (even patterns: no blotches at
-/// 250×110, no scattered dots at 180×80, no white strip at 100×40). 1:1 at
-/// ≥160×73; the picture is centred horizontally; the status line takes one
-/// row below it. A window too small for even s=8 (under 20×10) keeps the old
-/// clamped fractional layout, so even a 1×2 terminal draws.
+/// Window-fit layout: the largest 160×72 picture that fits the window
+/// (cols × rows-1), keeping that shape. 1:1 at ≥160×73; the picture is
+/// centred horizontally; the status line takes one row below it. A short
+/// window uses the rows it has, so the picture stays as large as the
+/// terminal allows.
 pub struct Layout {
     pub pic_cols: usize, // picture width in GB pixels (= terminal cells)
     pub pic_rows: usize, // picture height in terminal rows (2 GB rows each)
     pub off_x: usize,    // leading margin cells
 }
 
-/// The layout for a cols×rows terminal: the smallest s ∈ {1,2,4,8} whose
-/// 160/s × 72/s picture fits (cols × rows-1), centred. None only when
+/// The layout for a cols×rows terminal: 1:1 when 160×72 fits, otherwise the
+/// largest 160:72 picture that fits cols × (rows-1), centred. None only when
 /// nothing drawable remains (no column or no picture row + status row).
 pub fn layout(cols: u16, rows: u16) -> Option<Layout> {
     if cols < 1 || rows < 2 {
         return None;
     }
     let (cols, avail) = (cols as u64, rows as u64 - 1);
-    for s in [1u64, 2, 4, 8] {
-        let (pc, pr) = (160 / s, 72 / s);
-        if pc <= cols && pr <= avail {
-            return Some(Layout {
-                pic_cols: pc as usize,
-                pic_rows: pr as usize,
-                off_x: ((cols - pc) / 2) as usize,
-            });
-        }
-    }
-    // No even scale fits: clamp the fractional fit so the picture still draws.
-    let (num, den) = if cols * 72 <= avail * 160 {
-        (cols, 160u64)
+    let (pic_cols, pic_rows) = if cols >= 160 && avail >= 72 {
+        (160, 72)
+    } else if cols * 72 <= avail * 160 {
+        (cols, (cols * 72 / 160).max(1))
     } else {
-        (avail, 72u64)
+        ((avail * 160 / 72).max(1).min(cols), avail)
     };
-    let pic_cols = (160 * num / den).max(1) as usize;
-    let pic_rows = (72 * num / den).max(1) as usize;
-    let off_x = (cols - pic_cols as u64) as usize / 2;
     Some(Layout {
-        pic_cols,
-        pic_rows,
-        off_x,
+        pic_cols: pic_cols as usize,
+        pic_rows: pic_rows as usize,
+        off_x: ((cols - pic_cols) / 2) as usize,
     })
 }
 
 /// The 160×144 framebuffer resampled to pic_cols × 2·pic_rows: every output
-/// pixel is the darkest (max shade index) of its source block — lit/unlit is
-/// preserved (a block is lit iff any of its pixels is lit) and the shade
-/// shown is the darkest present. At 1:1 the mapping is the identity.
+/// pixel is the source pixel at the centre of its block. At 1:1 the mapping
+/// is the identity. Nearest sampling keeps thin title strokes; taking the
+/// darkest pixel of the block filled those strokes into blobs.
 fn scale(frame: &[u8], l: &Layout) -> Vec<u8> {
     let pw = l.pic_cols;
     let ph = 2 * l.pic_rows;
@@ -95,16 +81,12 @@ fn scale(frame: &[u8], l: &Layout) -> Vec<u8> {
     for y in 0..ph {
         let y0 = (y * 144 / ph).min(143);
         let y1 = (((y + 1) * 144).div_ceil(ph).max(y0 + 1)).min(144);
+        let yy = (y0 + y1 - 1) / 2;
         for x in 0..pw {
             let x0 = (x * 160 / pw).min(159);
             let x1 = (((x + 1) * 160).div_ceil(pw).max(x0 + 1)).min(160);
-            let mut m = 0u8;
-            for yy in y0..y1 {
-                for xx in x0..x1 {
-                    m = m.max(frame[yy * 160 + xx]);
-                }
-            }
-            out[y * pw + x] = m;
+            let xx = (x0 + x1 - 1) / 2;
+            out[y * pw + x] = frame[yy * 160 + xx];
         }
     }
     out
@@ -282,7 +264,7 @@ pub fn run(cart: &Cartridge, cols: u16, rows: u16) -> io::Result<()> {
     // other terminal keeps the half-block path below, untouched.
     match graphics::detect() {
         Some(graphics::Backend::Kitty(w, h)) => play_kitty(cart, &mut out, (w, h), cols, rows),
-        Some(graphics::Backend::Sixel) => play_sixel(cart, &mut out),
+        Some(graphics::Backend::Sixel) => play_sixel(cart, &mut out, cols, rows),
         Some(graphics::Backend::ITerm) => play_iterm(cart, &mut out),
         None => play(cart, &mut out, cols, rows),
     }
@@ -307,6 +289,9 @@ fn play_loop(cart: &Cartridge, mut draw: impl FnMut(&[u8]) -> io::Result<bool>) 
     let mut next = Instant::now() + frame_dur;
     let mut buttons: u8 = 0;
     let mut held = [None::<Instant>; 8];
+    // A tap must stay down for the frame that follows it. A slow redraw can
+    // outlast HOLD, and releasing before that frame drops the press.
+    let mut fresh = [false; 8];
     loop {
         while event::poll(Duration::ZERO)? {
             if let Event::Key(k) = event::read()? {
@@ -315,17 +300,19 @@ fn play_loop(cart: &Cartridge, mut draw: impl FnMut(&[u8]) -> io::Result<bool>) 
                         return Ok(());
                     }
                     KeyCode::Char('x') | KeyCode::Char('X') => {
-                        set(&mut buttons, &mut held, BTN_A, k.kind);
+                        set(&mut buttons, &mut held, &mut fresh, BTN_A, k.kind);
                     }
                     KeyCode::Char('z') | KeyCode::Char('Z') => {
-                        set(&mut buttons, &mut held, BTN_B, k.kind);
+                        set(&mut buttons, &mut held, &mut fresh, BTN_B, k.kind);
                     }
-                    KeyCode::Enter => set(&mut buttons, &mut held, BTN_START, k.kind),
-                    KeyCode::Backspace => set(&mut buttons, &mut held, BTN_SELECT, k.kind),
-                    KeyCode::Up => set(&mut buttons, &mut held, BTN_UP, k.kind),
-                    KeyCode::Down => set(&mut buttons, &mut held, BTN_DOWN, k.kind),
-                    KeyCode::Left => set(&mut buttons, &mut held, BTN_LEFT, k.kind),
-                    KeyCode::Right => set(&mut buttons, &mut held, BTN_RIGHT, k.kind),
+                    KeyCode::Enter => set(&mut buttons, &mut held, &mut fresh, BTN_START, k.kind),
+                    KeyCode::Backspace => {
+                        set(&mut buttons, &mut held, &mut fresh, BTN_SELECT, k.kind);
+                    }
+                    KeyCode::Up => set(&mut buttons, &mut held, &mut fresh, BTN_UP, k.kind),
+                    KeyCode::Down => set(&mut buttons, &mut held, &mut fresh, BTN_DOWN, k.kind),
+                    KeyCode::Left => set(&mut buttons, &mut held, &mut fresh, BTN_LEFT, k.kind),
+                    KeyCode::Right => set(&mut buttons, &mut held, &mut fresh, BTN_RIGHT, k.kind),
                     _ => {}
                 }
             }
@@ -333,12 +320,16 @@ fn play_loop(cart: &Cartridge, mut draw: impl FnMut(&[u8]) -> io::Result<bool>) 
         // release holds that timed out (no release event will come)
         let now = Instant::now();
         for (i, t) in held.iter_mut().enumerate() {
+            if fresh[i] {
+                continue;
+            }
             if buttons & (1 << i) != 0 && !t.is_some_and(|t| now.duration_since(t) < HOLD) {
                 buttons &= !(1 << i);
             }
         }
         gb.mmu_mut().set_buttons(buttons);
         gb.step(CYCLES_PER_FRAME);
+        fresh = [false; 8];
         if !draw(gb.frame_buffer())? {
             return Ok(());
         }
@@ -409,10 +400,18 @@ fn play_kitty(
 /// The sixel play loop (T3): the framebuffer as a DCS sixel image per frame
 /// (graphics.rs), at native 160×144 — the picture stands alone, no status
 /// line (the image owns the grid).
-fn play_sixel(cart: &Cartridge, out: &mut Stdout) -> io::Result<()> {
+fn play_sixel(cart: &Cartridge, out: &mut Stdout, cols: u16, rows: u16) -> io::Result<()> {
+    let scale = graphics::window_pixels()
+        .map(|(w, h)| ((w / 160).min(h / 144)).max(1) as usize)
+        .unwrap_or(1);
+    let title = cart.title().to_string();
+    let status = status_text(&title, cols);
+    let _ = rows;
     play_loop(cart, |frame| {
         out.write_all(b"\x1b[H")?;
-        out.write_all(&graphics::sixel_frame(frame))?;
+        out.write_all(&graphics::sixel_frame(frame, scale))?;
+        out.write_all(b"\r\n")?;
+        out.write_all(status.as_bytes())?;
         out.flush()?;
         Ok(true)
     })
@@ -430,13 +429,21 @@ fn play_iterm(cart: &Cartridge, out: &mut Stdout) -> io::Result<()> {
 }
 
 /// Press or release one button (bit = BTN_*), remembering when it was held.
-fn set(buttons: &mut u8, held: &mut [Option<Instant>; 8], bit: u8, kind: KeyEventKind) {
+fn set(
+    buttons: &mut u8,
+    held: &mut [Option<Instant>; 8],
+    fresh: &mut [bool; 8],
+    bit: u8,
+    kind: KeyEventKind,
+) {
     let i = bit.trailing_zeros() as usize;
     if kind == KeyEventKind::Release {
         *buttons &= !bit;
         held[i] = None;
+        fresh[i] = false;
     } else {
         *buttons |= bit;
         held[i] = Some(Instant::now());
+        fresh[i] = true;
     }
 }

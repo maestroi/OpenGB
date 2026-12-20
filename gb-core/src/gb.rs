@@ -89,7 +89,10 @@ impl Gb {
     pub fn step(&mut self, cycles: u32) {
         let mut left = cycles;
         while left > 0 {
-            let chunk = (crate::ppu::CYCLES_PER_LINE - self.ppu.line_cycles()).min(left);
+            self.ppu.sync_mode(&mut self.mmu);
+            let until_line = crate::ppu::CYCLES_PER_LINE - self.ppu.line_cycles();
+            let until_mode = self.ppu.cycles_until_mode_change(&self.mmu);
+            let chunk = until_line.min(until_mode).min(left).max(1);
             self.ppu.step(&mut self.mmu, chunk);
             self.run_cpu(chunk);
             left -= chunk;

@@ -1,14 +1,10 @@
-//! T2 reopen — integer-scale fallback at the reporter's sizes (250x110,
-//! 180x80, 100x40): every window size shows a clean half-block picture —
-//! the largest picture that fits at a whole-number scale (s ∈ {1,2,4,8},
-//! each dividing 160 and 72 evenly so every block is the same size), centred.
-//! Red-first: at each size the rebuilt terminal picture (raw pty → true-VT-
-//! order rebuild) must equal a headless --screenshot of the same frame count
-//! downscaled by the integer-scale rule (uniform s×s blocks, darkest per
-//! channel), exact RGB, no unpainted cells inside the picture, and a readable
-//! status row. On the pre-fix binary the picture is fractional-scale
-//! (250x110 → 242 columns, 100x40 → 86 columns): uneven blocks, no integer
-//! scale matches it. The headless run is the reference, never our own capture.
+//! Window-fit fallback at the reporter's sizes (250x110, 180x80, 100x40):
+//! every window shows the largest 160×72 half-block picture that fits,
+//! centred, sampled nearest-neighbour from a headless --screenshot of the
+//! same frame count. 250x110 and 180x80 stay 1:1. 100x40 fills the short
+//! window instead of dropping to an 80×36 darkest-block picture. Exact RGB,
+//! no unpainted cells inside the picture, and a readable status row. The
+//! headless run is the reference, never our own capture.
 
 use std::io::{Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -24,38 +20,37 @@ fn shade_of(rgb: Rgb) -> u8 {
     SHADES.iter().position(|s| *s == rgb).unwrap_or(0) as u8
 }
 
-/// The integer-scale rule under test (what term.rs layout must implement):
-/// the largest picture that fits at a whole-number scale s ∈ {1,2,4,8};
-/// returns (pic_cols, pic_rows, off_x) — pic_rows are terminal rows (two GB
-/// rows each), off_x the centring margin.
-fn integer_layout(cols: usize, rows: usize) -> (usize, usize, usize) {
+/// The window-fit rule under test (what term.rs layout must implement):
+/// 1:1 when 160×72 fits, otherwise the largest 160:72 picture in
+/// cols × (rows-1). Returns (pic_cols, pic_rows, off_x) — pic_rows are
+/// terminal rows (two GB rows each), off_x the centring margin.
+fn fit_layout(cols: usize, rows: usize) -> (usize, usize, usize) {
     let avail = rows - 1;
-    for s in [1usize, 2, 4, 8] {
-        let (pw, pr) = (160 / s, 72 / s);
-        if pw <= cols && pr <= avail {
-            return (pw, pr, (cols - pw) / 2);
-        }
-    }
-    panic!("no integer scale fits {cols}x{rows}")
+    let (pw, pr) = if cols >= 160 && avail >= 72 {
+        (160, 72)
+    } else if cols * 72 <= avail * 160 {
+        (cols, (cols * 72 / 160).max(1))
+    } else {
+        ((avail * 160 / 72).max(1).min(cols), avail)
+    };
+    (pw, pr, (cols - pw) / 2)
 }
 
-/// The documented downscale at a whole-number scale: uniform s×s blocks,
-/// darkest (smallest RGB) per channel; s=1 is the identity.
-fn downscale_s(px: &[u8], s: usize) -> Vec<u8> {
-    let (pw, ph) = (160 / s, 144 / s);
+/// Nearest-neighbour resample of a 160×144 RGB frame to pw × ph: each output
+/// pixel is the source pixel at the centre of its block. 160×144 is the
+/// identity.
+fn downscale_near(px: &[u8], pw: usize, ph: usize) -> Vec<u8> {
     let mut out = vec![0u8; pw * ph * 3];
     for y in 0..ph {
+        let y0 = (y * 144 / ph).min(143);
+        let y1 = (((y + 1) * 144).div_ceil(ph).max(y0 + 1)).min(144);
+        let yy = (y0 + y1 - 1) / 2;
         for x in 0..pw {
-            let mut m = [255u8; 3];
-            for dy in 0..s {
-                for dx in 0..s {
-                    let i = ((y * s + dy) * 160 + (x * s + dx)) * 3;
-                    for k in 0..3 {
-                        m[k] = m[k].min(px[i + k]);
-                    }
-                }
-            }
-            out[(y * pw + x) * 3..][..3].copy_from_slice(&m);
+            let x0 = (x * 160 / pw).min(159);
+            let x1 = (((x + 1) * 160).div_ceil(pw).max(x0 + 1)).min(160);
+            let xx = (x0 + x1 - 1) / 2;
+            let i = (yy * 160 + xx) * 3;
+            out[(y * pw + x) * 3..][..3].copy_from_slice(&px[i..i + 3]);
         }
     }
     out
@@ -303,13 +298,13 @@ impl Drop for Guard {
 
 /// Drive the real binary on a raw cols×rows pty, settle the copyright screen,
 /// and compare the rebuilt picture region exactly against the headless
-/// reference of the same frame count downscaled by the integer-scale rule.
+/// reference of the same frame count, nearest-neighbour resampled to the
+/// window-fit picture.
 fn run_size(cols: usize, rows: usize) {
     let bin = env!("CARGO_BIN_EXE_gb-cli");
     let rom = concat!(env!("CARGO_MANIFEST_DIR"), "/../roms/libbet.gb");
     let evid = evid_dir();
-    let (pw, pr, off_x) = integer_layout(cols, rows);
-    let s = 160 / pw;
+    let (pw, pr, off_x) = fit_layout(cols, rows);
     let tag = format!("{cols}x{rows}");
 
     let cmd = format!("stty rows {rows} cols {cols}; exec '{bin}' '{rom}'");
@@ -389,8 +384,8 @@ fn run_size(cols: usize, rows: usize) {
     let frames = screen.homes;
     assert!(frames > 0, "{tag}: no frame redraws (\\x1b[H) seen");
 
-    // The headless reference of the same frame count, downscaled by the
-    // integer-scale rule — never our own capture.
+    // The headless reference of the same frame count, nearest-neighbour
+    // resampled to the window-fit picture — never our own capture.
     let full_path = evid.join(format!("t2_sizes.{tag}.full.png"));
     let st = Command::new(bin)
         .args([
@@ -405,11 +400,12 @@ fn run_size(cols: usize, rows: usize) {
         .expect("run the headless reference");
     assert!(st.success(), "{tag}: the headless reference run failed");
     let full = read_png_rgb(&full_path, 160, 144);
-    let expect = downscale_s(&full, s);
+    let expect = downscale_near(&full, pw, pr * 2);
     assert_eq!(
         expect.len(),
         verdict.len(),
-        "{tag}: reference is {s}x downscale ({} px), picture is {} px",
+        "{tag}: reference is {pw}x{} ({} px), picture is {} px",
+        pr * 2,
         expect.len() / 3,
         verdict.len() / 3
     );
@@ -427,7 +423,7 @@ fn run_size(cols: usize, rows: usize) {
         }
     }
     let report = format!(
-        "frames={frames}\ns={s} ({pw}x{} picture): diff {n_diff} px\nfirst divergent pixel: {}",
+        "frames={frames}\n{pw}x{} picture: diff {n_diff} px\nfirst divergent pixel: {}",
         pr * 2,
         match first {
             Some((y, x, o, r)) => format!(
@@ -456,7 +452,7 @@ fn run_size(cols: usize, rows: usize) {
     .unwrap();
     assert_eq!(
         n_diff, 0,
-        "{tag}: the picture departs from the integer-scale downscale:\n{report}"
+        "{tag}: the picture departs from the window-fit downscale:\n{report}"
     );
 
     // No unpainted cells inside the picture; the status row carries the title.
@@ -478,16 +474,16 @@ fn run_size(cols: usize, rows: usize) {
 }
 
 #[test]
-fn size_250x110_integer_scale() {
+fn size_250x110_window_fit() {
     run_size(250, 110);
 }
 
 #[test]
-fn size_180x80_integer_scale() {
+fn size_180x80_window_fit() {
     run_size(180, 80);
 }
 
 #[test]
-fn size_100x40_integer_scale() {
+fn size_100x40_window_fit() {
     run_size(100, 40);
 }

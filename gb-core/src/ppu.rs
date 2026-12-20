@@ -18,7 +18,13 @@ pub struct Ppu {
     colors: [u8; 160 * 144],
     window_line: u8, // the window's own line counter
     wy_latched: bool,
+    mode: u8, // last STAT mode written, so a mode interrupt fires once on entry
 }
+
+/// Visible-line mode boundaries (Pan Docs "Rendering"): mode 2 for the first
+/// 80 cycles, mode 3 for the next 172, mode 0 for the rest of the 456.
+const MODE2_END: u32 = 80;
+const MODE3_END: u32 = 252;
 
 impl Default for Ppu {
     fn default() -> Self {
@@ -35,6 +41,56 @@ impl Ppu {
             colors: [0; 160 * 144],
             window_line: 0,
             wy_latched: false,
+            mode: 0,
+        }
+    }
+
+    /// Cycles from the current dot until the next mode change or line end.
+    /// The console steps this far so a CPU poll of STAT sees mode 0 (HBlank)
+    /// and mode 2 (OAM), which games such as Boxxle wait on.
+    pub fn cycles_until_mode_change(&self, mmu: &crate::mmu::Mmu) -> u32 {
+        let lcd_on = mmu.io_get(0x40) & 0x80 != 0;
+        let next = if !lcd_on || self.ly >= 144 {
+            CYCLES_PER_LINE
+        } else if self.line_cycles < MODE2_END {
+            MODE2_END
+        } else if self.line_cycles < MODE3_END {
+            MODE3_END
+        } else {
+            CYCLES_PER_LINE
+        };
+        next.saturating_sub(self.line_cycles).max(1)
+    }
+
+    /// Write the STAT mode for the current dot and raise the matching STAT
+    /// interrupt once when that mode is entered.
+    pub fn sync_mode(&mut self, mmu: &mut crate::mmu::Mmu) {
+        let lcdc = mmu.io_get(0x40);
+        let mode = if lcdc & 0x80 == 0 {
+            0
+        } else if self.ly >= 144 {
+            1
+        } else if self.line_cycles < MODE2_END {
+            2
+        } else if self.line_cycles < MODE3_END {
+            3
+        } else {
+            0
+        };
+        let lyc_eq = self.ly == mmu.io_get(0x45);
+        let stat = (mmu.io_get(0x41) & 0b1111_1000) | (u8::from(lyc_eq) << 2) | mode;
+        mmu.io_set(0x41, stat);
+        if mode != self.mode {
+            let select = match mode {
+                0 => 0x08, // mode 0 / HBlank
+                1 => 0x10, // mode 1 / VBlank
+                2 => 0x20, // mode 2 / OAM
+                _ => 0,
+            };
+            if select != 0 && stat & select != 0 {
+                mmu.io_set(0x0F, mmu.io_get(0x0F) | 0x02);
+            }
+            self.mode = mode;
         }
     }
 
@@ -53,6 +109,7 @@ impl Ppu {
             self.end_line(mmu);
         }
         self.line_cycles = total;
+        self.sync_mode(mmu);
     }
 
     pub fn frame(&self) -> &[u8] {
@@ -90,42 +147,30 @@ impl Ppu {
         if nly == 0 {
             self.window_line = 0;
             self.wy_latched = false;
-        } else if nly >= 144 {
+        }
+        // WY=0 starts the window on line 0. The frame-boundary reset above
+        // must not skip that compare, or a WY=0 window never latches and the
+        // line stays on the background (Pokemon Red's NEW GAME menu).
+        if nly >= 144 {
             self.wy_latched = false;
         } else if nly == mmu.io_get(0x4A) {
             self.wy_latched = true;
         }
         let lyc_eq = nly == mmu.io_get(0x45);
-        // STAT: bits 1–0 PPU mode (0 when the LCD is off), bit 2 LYC==LY;
-        // bits 3–7 (interrupt selects, reserved) are whatever the CPU wrote.
-        let mode = if lcdc & 0x80 == 0 {
-            0
-        } else if nly >= 144 {
-            1
-        } else {
-            3
-        };
-        let stat = (mmu.io_get(0x41) & 0b1111_1000) | (u8::from(lyc_eq) << 2) | mode;
-        mmu.io_set(0x41, stat);
         mmu.io_set(0x44, nly);
-        // Interrupts for the new line: VBlank sets IF bit 0 at LY==144; STAT
-        // sources set IF bit 1 per their select bits — 6: LYC==LY, 5: mode 2
-        // (each visible line start), 4: mode 1 (VBlank), 3: mode 0 (each line
-        // start). Bits stay set until the CPU acknowledges them.
+        // VBlank sets IF bit 0 at LY==144. LYC==LY sets the STAT interrupt
+        // when that source is selected. Mode interrupts fire from sync_mode
+        // when the new line enters mode 2, or when VBlank enters mode 1.
         let mut iflag = mmu.io_get(0x0F);
         if nly == 144 {
             iflag |= 0x01;
         }
-        let stat_req = (lyc_eq && stat & 0x40 != 0)
-            || if nly >= 144 {
-                stat & 0x10 != 0
-            } else {
-                stat & 0x28 != 0
-            };
-        if stat_req {
+        if lyc_eq && mmu.io_get(0x41) & 0x40 != 0 {
             iflag |= 0x02;
         }
         mmu.io_set(0x0F, iflag);
+        self.line_cycles = 0;
+        self.sync_mode(mmu);
     }
 
     /// One visible scanline: background, window over it, objects over both.
@@ -140,6 +185,11 @@ impl Ppu {
         let win_map: u16 = if lcdc & 0x40 != 0 { 0x9C00 } else { 0x9800 };
         // LCDC.4: 0 = $8800–97FF signed addressing, 1 = $8000–8FFF unsigned.
         let signed = lcdc & 0x10 == 0;
+        // LY==WY starts the window on this line, including the power-on line
+        // LY=0 / WY=0, which never passes through the end-of-line latch.
+        if ly == mmu.io_get(0x4A) {
+            self.wy_latched = true;
+        }
         let window_on = bg_on && lcdc & 0x20 != 0 && self.wy_latched && wx <= 166;
         let mut window_drawn = false;
         let ysrc = u16::from(ly) + scy;

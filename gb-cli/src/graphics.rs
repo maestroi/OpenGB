@@ -52,6 +52,13 @@ pub const IMG_IDS: [u32; 2] = [1, 2];
 const CHUNK: usize = 3072;
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
+/// Window size in pixels from CSI 14t, when the terminal answers.
+pub fn window_pixels() -> Option<(u32, u32)> {
+    let mut tty = open_tty()?;
+    let (h, w) = query_csi(&mut tty, 14, 4)?;
+    (w > 0 && h > 0).then_some((w, h))
+}
+
 /// The window size in pixels (width, height) if the terminal answers the
 /// documented probe and CSI 14t with a nonzero size; None when it does not
 /// speak any of the three protocols — the half-block path stays.
@@ -80,6 +87,8 @@ pub fn detect() -> Option<Backend> {
     }
     // Sixel query: DA1 again. DEC graphics terminals answer Primary DA with
     // level code 4 = Sixel graphics; a DA without it (or no answer) is not.
+    // VTE answers DA1 without level 4, and a sixel frame there stayed black,
+    // so Terminator keeps the half-block picture.
     let _ = tty.write_all(b"\x1b[c");
     let _ = tty.flush();
     if read_until(&mut tty, da_sixel, Duration::from_millis(300)).is_some() {
@@ -265,33 +274,56 @@ pub fn apc_delete(id: u32) -> Vec<u8> {
 /// chunk carries the control data, later chunks carry only m.
 pub fn apc_frame(frame: &[u8], scale: usize, id: u32) -> Vec<u8> {
     assert!(frame.len() == 160 * 144, "framebuffer must be 160x144");
+    let scale = scale.max(1);
     let w = 160 * scale;
     let h = 144 * scale;
-    // Nearest neighbour: every source pixel becomes a scale x scale block —
-    // each source row is emitted `scale` times (vertical), and within each
-    // emitted row every pixel is repeated `scale` times (horizontal).
-    let mut px = Vec::with_capacity(w * h * 3);
-    for row in frame.chunks(160) {
-        for _ in 0..scale {
-            for &s in row {
-                let c = SHADES[(s & 3) as usize];
-                for _ in 0..scale {
-                    px.extend_from_slice(&[c.0, c.1, c.2]);
-                }
-            }
+    // Nearest neighbour: every source pixel becomes a scale x scale block.
+    // The first scaled row is written once, then copied downward.
+    let row_bytes = w * 3;
+    let mut px = vec![0u8; row_bytes * h];
+    // One RGB run per shade, `scale` pixels wide: each source pixel copies
+    // its run instead of writing the block a byte at a time.
+    let run_len = scale * 3;
+    let mut runs = vec![0u8; 4 * run_len];
+    for (shade, c) in SHADES.iter().enumerate() {
+        for i in 0..scale {
+            let o = shade * run_len + i * 3;
+            runs[o] = c.0;
+            runs[o + 1] = c.1;
+            runs[o + 2] = c.2;
+        }
+    }
+    for y in 0..144 {
+        let row_start = y * scale * row_bytes;
+        let mut dst = row_start;
+        for &s in &frame[y * 160..y * 160 + 160] {
+            let shade = (s & 3) as usize;
+            px[dst..dst + run_len]
+                .copy_from_slice(&runs[shade * run_len..shade * run_len + run_len]);
+            dst += run_len;
+        }
+        for k in 1..scale {
+            px.copy_within(row_start..row_start + row_bytes, row_start + k * row_bytes);
         }
     }
     let mut out = Vec::with_capacity(px.len() * 4 / 3 + 256);
+    let nchunks = px.len().div_ceil(CHUNK);
     for (n, chunk) in px.chunks(CHUNK).enumerate() {
-        let last = (n + 1) * CHUNK >= px.len();
-        let m = if last { '0' } else { '1' };
-        let ctrl = if n == 0 {
-            format!("a=T,f=24,s={w},v={h},i={id},q=1,m={m}")
-        } else {
-            format!("m={m}")
-        };
+        let last = n + 1 == nchunks;
         out.extend_from_slice(b"\x1b_G");
-        out.extend_from_slice(ctrl.as_bytes());
+        if n == 0 {
+            out.extend_from_slice(b"a=T,f=24,s=");
+            push_usize(&mut out, w);
+            out.extend_from_slice(b",v=");
+            push_usize(&mut out, h);
+            out.extend_from_slice(b",i=");
+            push_usize(&mut out, id as usize);
+            out.extend_from_slice(if last { b",q=1,m=0" } else { b",q=1,m=1" });
+        } else if last {
+            out.extend_from_slice(b"m=0");
+        } else {
+            out.extend_from_slice(b"m=1");
+        }
         out.push(b';');
         b64(chunk, &mut out);
         out.extend_from_slice(b"\x1b\\");
@@ -299,25 +331,68 @@ pub fn apc_frame(frame: &[u8], scale: usize, id: u32) -> Vec<u8> {
     out
 }
 
+/// Decimal `v` appended to `out`, for the kitty control fields.
+fn push_usize(out: &mut Vec<u8>, mut v: usize) {
+    let mut buf = [0u8; 20];
+    let mut i = buf.len();
+    if v == 0 {
+        out.push(b'0');
+        return;
+    }
+    while v > 0 {
+        i -= 1;
+        buf[i] = b'0' + (v % 10) as u8;
+        v /= 10;
+    }
+    out.extend_from_slice(&buf[i..]);
+}
+
 /// Standard-alphabet base64 of `s` appended to `out`.
 fn b64(s: &[u8], out: &mut Vec<u8>) {
-    for t in s.chunks(3) {
-        let n = (t[0] as u32) << 16
-            | (t.get(1).copied().unwrap_or(0) as u32) << 8
-            | t.get(2).copied().unwrap_or(0) as u32;
-        out.push(B64[(n >> 18) as usize & 63]);
-        out.push(B64[(n >> 12) as usize & 63]);
-        out.push(if t.len() > 1 {
-            B64[(n >> 6) as usize & 63]
-        } else {
-            b'='
-        });
-        out.push(if t.len() > 2 {
-            B64[n as usize & 63]
-        } else {
-            b'='
-        });
+    let full = s.len() / 3 * 4;
+    let start = out.len();
+    out.resize(start + full, 0);
+    let mut i = 0;
+    let mut o = start;
+    // Four triplets per step so the scale-8 frame stays cheap to emit.
+    while i + 12 <= s.len() {
+        put_b64(out, o, triplet(s, i));
+        put_b64(out, o + 4, triplet(s, i + 3));
+        put_b64(out, o + 8, triplet(s, i + 6));
+        put_b64(out, o + 12, triplet(s, i + 9));
+        i += 12;
+        o += 16;
     }
+    while i + 3 <= s.len() {
+        put_b64(out, o, triplet(s, i));
+        i += 3;
+        o += 4;
+    }
+    if i < s.len() {
+        let b1 = if i + 1 < s.len() { s[i + 1] } else { 0 };
+        let n = ((s[i] as u32) << 16) | ((b1 as u32) << 8);
+        out.push(B64[((n >> 18) & 63) as usize]);
+        out.push(B64[((n >> 12) & 63) as usize]);
+        if i + 1 < s.len() {
+            out.push(B64[((n >> 6) & 63) as usize]);
+        } else {
+            out.push(b'=');
+        }
+        out.push(b'=');
+    }
+}
+
+#[inline(always)]
+fn triplet(s: &[u8], i: usize) -> u32 {
+    ((s[i] as u32) << 16) | ((s[i + 1] as u32) << 8) | (s[i + 2] as u32)
+}
+
+#[inline(always)]
+fn put_b64(out: &mut [u8], o: usize, n: u32) {
+    out[o] = B64[((n >> 18) & 63) as usize];
+    out[o + 1] = B64[((n >> 12) & 63) as usize];
+    out[o + 2] = B64[((n >> 6) & 63) as usize];
+    out[o + 3] = B64[(n & 63) as usize];
 }
 
 /// The four GOAL shades as Sixel RGB-intensity percentages (the documented
@@ -330,20 +405,29 @@ const SIXEL_PCT: [(u8, u8, u8); 4] = [(100, 100, 100), (67, 67, 67), (33, 33, 33
 /// encoder): bit i of a sixel character is row i of its band, i = 0 the top
 /// row. `$` overprints the next register on the same band, `-` moves to the
 /// next band; runs of >= 2 identical characters become `!<n><char>` (RLE).
-pub fn sixel_frame(frame: &[u8]) -> Vec<u8> {
+pub fn sixel_frame(frame: &[u8], scale: usize) -> Vec<u8> {
     assert!(frame.len() == 160 * 144, "framebuffer must be 160x144");
-    let mut out = Vec::with_capacity(160 * 144 + 512);
+    let scale = scale.max(1);
+    let width = 160 * scale;
+    let height = 144 * scale;
+    let bands = height.div_ceil(6);
+    let mut out = Vec::with_capacity(width * height + 512);
     out.extend_from_slice(b"\x1bPq");
     for (k, p) in SIXEL_PCT.iter().enumerate() {
         let _ = write!(out, "#{k};2;{};{};{}", p.0, p.1, p.2);
     }
-    let mut vals = [0u8; 160];
-    for band in 0..24 {
+    let mut vals = vec![0u8; width];
+    for band in 0..bands {
         for k in 0..4 {
             for (x, v) in vals.iter_mut().enumerate() {
                 let mut acc = 0u8;
                 for r in 0..6 {
-                    if (frame[(band * 6 + r) * 160 + x] & 3) as usize == k {
+                    let y = band * 6 + r;
+                    if y >= height {
+                        break;
+                    }
+                    let src = frame[(y / scale) * 160 + (x / scale)] & 3;
+                    if src as usize == k {
                         acc |= 1 << r;
                     }
                 }
@@ -351,7 +435,7 @@ pub fn sixel_frame(frame: &[u8]) -> Vec<u8> {
             }
             let _ = write!(out, "#{k}");
             let mut x = 0;
-            while x < 160 {
+            while x < width {
                 let run = vals[x..].iter().take_while(|&&v| v == vals[x]).count();
                 if run >= 2 {
                     let _ = write!(out, "!{run}{}", (63 + vals[x]) as char);
@@ -364,7 +448,7 @@ pub fn sixel_frame(frame: &[u8]) -> Vec<u8> {
                 out.push(b'$');
             }
         }
-        if band < 23 {
+        if band + 1 < bands {
             out.push(b'-');
         }
     }

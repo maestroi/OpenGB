@@ -101,6 +101,28 @@ fn obj_y_flip_mirrors_8x16() {
 }
 
 #[test]
+fn stat_reports_hblank_mode_during_a_visible_line() {
+    // Boxxle waits with `LDH A,(STAT); AND 3; JR NZ` until mode 0. A renderer
+    // that leaves STAT in mode 3 for the whole line never leaves that loop.
+    let cart = synth_rom(&[0x18, 0xFE]); // JR self
+    let mut gb = Gb::new(&cart);
+    let mut saw_hblank = false;
+    let mut saw_oam = false;
+    for _ in 0..456 {
+        gb.step(1);
+        let mode = gb.mmu().read(0xFF41) & 3;
+        if mode == 0 && gb.mmu().read(0xFF44) < 144 {
+            saw_hblank = true;
+        }
+        if mode == 2 {
+            saw_oam = true;
+        }
+    }
+    assert!(saw_oam, "a visible line must enter mode 2");
+    assert!(saw_hblank, "a visible line must enter mode 0");
+}
+
+#[test]
 fn reti_pops_pushed_pc_and_resumes_main() {
     // Interrupt service pushes PC then F; RETI must pop both (flags first,
     // they sit below the PC) and resume the instruction after the HALT.
@@ -124,4 +146,34 @@ fn reti_pops_pushed_pc_and_resumes_main() {
     let m = gb.mmu();
     assert_eq!(m.read(0xC000), 0x5A, "handler must run and write $5A");
     assert_eq!(m.read(0xC001), 0xA5, "RETI must resume main after the HALT");
+}
+
+#[test]
+fn window_at_wy_zero_covers_the_first_line() {
+    // Pan Docs: the window is drawn from WY, including WY=0. Pokemon Red
+    // puts its NEW GAME menu on the window with WY=0; a latch that resets
+    // at LY=0 and never compares WY=0 leaves that menu invisible.
+    let mut gb = Gb::new(&synth_rom(&[0x18, 0xFE]));
+    let m = gb.mmu_mut();
+    // Signed tile 1 at $9010, solid colour 3. Background tile 0 stays blank.
+    for r in 0..8u16 {
+        m.write(0x9010 + r * 2, 0xFF);
+        m.write(0x9010 + r * 2 + 1, 0xFF);
+    }
+    for i in 0..32 * 32u16 {
+        m.write(0x9C00 + i, 1);
+        m.write(0x9800 + i, 0);
+    }
+    m.write(0xFF47, 0xE4); // BGP identity
+    m.write(0xFF4A, 0); // WY
+    m.write(0xFF4B, 7); // WX: window starts at x=0
+    m.write(0xFF40, 0xE1); // LCD on, BG on, window on, window map $9C00, signed tiles
+    gb.step(CYCLES_PER_FRAME * 2);
+    let fb = gb.frame_buffer();
+    assert_eq!(fb[0], 3, "WY=0 must draw the window on line 0");
+    assert_eq!(
+        fb[143 * 160 + 159],
+        3,
+        "WY=0 window must cover the last line"
+    );
 }
