@@ -4,7 +4,9 @@
 //! ≥160×73 — T2's goal change replaces the old one-line "needs 160×73"
 //! refusal). A short window used to drop to a half-size darkest-block
 //! picture, which turned title text into blobs; the picture now uses the
-//! rows the window has, sampled nearest-neighbour so the text stays readable.
+//! rows the window has. Each output pixel averages its source block, and a
+//! block that is mostly dark keeps its darkest shade so title strokes stay
+//! readable.
 //! A status line with the cartridge title and the keys, and the key map
 //! (arrows = Control Pad, X = A, Z = B, Enter = Start, Backspace = Select;
 //! Esc or q quits). GOAL.md "How a person uses it", as rewritten by TICKETS T2.
@@ -19,7 +21,7 @@
 //! white — so the lit/unlit picture survives a colour-stripped capture (that
 //! is exactly how `openloop look` decodes terminal captures); the fg/bg
 //! truecolors carry the four greys for the eye. When scaled, each output
-//! pixel is the source pixel at the centre of its block.
+//! pixel averages its source block, unless the block is mostly dark.
 
 use std::fmt::Write as _;
 use std::io::{self, Stdout, Write};
@@ -71,22 +73,42 @@ pub fn layout(cols: u16, rows: u16) -> Option<Layout> {
 }
 
 /// The 160×144 framebuffer resampled to pic_cols × 2·pic_rows: every output
-/// pixel is the source pixel at the centre of its block. At 1:1 the mapping
-/// is the identity. Nearest sampling keeps thin title strokes; taking the
-/// darkest pixel of the block filled those strokes into blobs.
+/// pixel is the average shade of its source block, rounded to the nearest
+/// shade, unless at least 34% of the block is dark (shade 2 or 3): then the
+/// pixel is the darkest shade in the block, so a text stroke stays dark
+/// instead of washing out to grey. At 1:1 each block is one pixel, so the
+/// mapping is the identity. A centre sample drops one-pixel text strokes;
+/// taking the darkest pixel of every block fills those strokes into blobs.
 fn scale(frame: &[u8], l: &Layout) -> Vec<u8> {
     let pw = l.pic_cols;
     let ph = 2 * l.pic_rows;
     let mut out = vec![0u8; pw * ph];
     for y in 0..ph {
-        let y0 = (y * 144 / ph).min(143);
+        let y0 = y * 144 / ph;
         let y1 = (((y + 1) * 144).div_ceil(ph).max(y0 + 1)).min(144);
-        let yy = (y0 + y1 - 1) / 2;
         for x in 0..pw {
-            let x0 = (x * 160 / pw).min(159);
+            let x0 = x * 160 / pw;
             let x1 = (((x + 1) * 160).div_ceil(pw).max(x0 + 1)).min(160);
-            let xx = (x0 + x1 - 1) / 2;
-            out[y * pw + x] = frame[yy * 160 + xx];
+            let mut sum = 0u32;
+            let mut n = 0u32;
+            let mut dark = 0u32;
+            let mut max_shade = 0u8;
+            for yy in y0..y1 {
+                for xx in x0..x1 {
+                    let shade = frame[yy * 160 + xx] & 3;
+                    sum += shade as u32;
+                    n += 1;
+                    if shade >= 2 {
+                        dark += 1;
+                    }
+                    max_shade = max_shade.max(shade);
+                }
+            }
+            out[y * pw + x] = if dark * 100 >= n * 34 {
+                max_shade
+            } else {
+                ((sum + n / 2) / n) as u8
+            };
         }
     }
     out
@@ -168,18 +190,17 @@ pub fn screen_text_sized(frame: &[u8], title: &str, cols: u16, rows: u16) -> Opt
             push_cell(&mut row, &mut fg, &mut bg, c, cf, cb);
         }
         pad_row(&mut row);
+        // Right margin cells carry their own white background. A bare NBSP
+        // inherits the last picture cell, so a row that ends on black paints
+        // the margin black while the left margin stays white.
         for _ in (l.off_x + pw)..cols as usize {
-            row.push('\u{a0}');
+            let cf = fg.unwrap_or(SHADES[0]);
+            push_cell(&mut row, &mut fg, &mut bg, '\u{a0}', cf, SHADES[0]);
         }
         lines.push(row);
     }
-    let mut s = String::with_capacity(cols as usize * (l.pic_rows + 2) * 6);
+    let mut s = String::with_capacity(cols as usize * (rows as usize + 1) * 6);
     s.push_str("\x1b[H");
-    // The status line on an explicit readable black-on-white — never the
-    // picture's last colours (T1's garbled status).
-    if fg != Some(SHADES[3]) || bg != Some(SHADES[0]) {
-        let _ = write!(s, "\x1b[38;2;0;0;0m\x1b[48;2;255;255;255m");
-    }
     for (i, line) in lines.iter().enumerate() {
         if i > 0 {
             s.push_str("\r\n");
@@ -187,9 +208,26 @@ pub fn screen_text_sized(frame: &[u8], title: &str, cols: u16, rows: u16) -> Opt
         s.push_str(line);
     }
     s.push_str("\r\n");
+    // Status colours go out immediately before the status text. The picture
+    // changes SGR as it draws, so a reset written before the picture is gone
+    // by the time the status is printed and the status inherits the last
+    // picture cell — black on black on a title row.
+    let _ = write!(s, "\x1b[38;2;0;0;0m\x1b[48;2;255;255;255m");
     // The status holds exactly `cols` visible cells: truncated to the window
     // width (it never wraps), no escapes in it, so chars() counts cells.
     s.push_str(&status_text(title, cols));
+    // A wide, short window can leave rows under the status. Paint them white
+    // so the terminal's own background does not show through as a black band.
+    let painted = l.pic_rows + 1;
+    if painted < rows as usize {
+        let _ = write!(s, "\x1b[48;2;255;255;255m");
+        for _ in painted..rows as usize {
+            s.push_str("\r\n");
+            for _ in 0..cols {
+                s.push('\u{a0}');
+            }
+        }
+    }
     Some(s)
 }
 
@@ -344,9 +382,22 @@ fn play_loop(cart: &Cartridge, mut draw: impl FnMut(&[u8]) -> io::Result<bool>) 
 }
 
 /// The half-block play loop: one full screen_text_sized frame per game frame.
+/// The window size is read again every frame. Terminals often report 80×24
+/// until the window is mapped, and a later resize never reached a size that
+/// was captured only at startup — the picture then stayed inside that first
+/// rectangle while the rest of the window stayed black.
 fn play(cart: &Cartridge, out: &mut Stdout, cols: u16, rows: u16) -> io::Result<()> {
     let title = cart.title().to_string();
+    let mut cols = cols;
+    let mut rows = rows;
     play_loop(cart, |frame| {
+        if let Ok((c, r)) = terminal::size() {
+            if c >= 1 && r >= 2 && (c, r) != (cols, rows) {
+                cols = c;
+                rows = r;
+                queue!(out, Clear(ClearType::All))?;
+            }
+        }
         match screen_text_sized(frame, &title, cols, rows) {
             Some(text) => {
                 out.write_all(text.as_bytes())?;

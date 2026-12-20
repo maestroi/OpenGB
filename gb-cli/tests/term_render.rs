@@ -122,6 +122,109 @@ fn screen_text_carries_the_status_line() {
     }
 }
 
+/// A 122×40 window is wider than the 80-column picture an 80×24 layout
+/// draws, and a black title row ends on a black cell. The right margin
+/// must still be white, and the status line must be black on white —
+/// otherwise the margin and the status inherit the picture's black and
+/// disappear into a black terminal.
+#[test]
+fn side_margin_and_status_stay_readable_on_a_black_frame() {
+    let frame = vec![3u8; 160 * 144];
+    let cols = 122u16;
+    let rows = 40u16;
+    let text = term::screen_text_sized(&frame, "POKEMON RED", cols, rows).expect("122x40 layout");
+    let grid = paint_cells(&text, cols as usize, rows as usize);
+    assert_eq!(grid.len(), rows as usize, "every window row is painted");
+    let layout = term::layout(cols, rows).expect("122x40 layout");
+    let right = layout.off_x + layout.pic_cols;
+    assert!(right < cols as usize, "122x40 keeps a right margin");
+    for (y, row) in grid.iter().enumerate().take(layout.pic_rows) {
+        assert_eq!(row.len(), cols as usize, "row {y} is not {cols} cells");
+        for (x, (ch, _, bg)) in row.iter().enumerate().skip(right) {
+            assert_eq!(
+                *bg,
+                (255, 255, 255),
+                "row {y} col {x} margin bg {bg:?} ch {ch:?}"
+            );
+        }
+    }
+    let status = &grid[layout.pic_rows];
+    assert_eq!(status.len(), cols as usize);
+    let title: String = status.iter().map(|(ch, _, _)| *ch).collect();
+    assert!(title.contains("POKEMON RED"), "status text {title:?}");
+    for (x, (ch, fg, bg)) in status.iter().enumerate() {
+        assert_eq!(*fg, (0, 0, 0), "status col {x} fg {fg:?} ch {ch:?}");
+        assert_eq!(*bg, (255, 255, 255), "status col {x} bg {bg:?} ch {ch:?}");
+    }
+}
+
+type Cell = (char, (u8, u8, u8), (u8, u8, u8));
+
+/// Replay the half-block stream into cells of (glyph, fg, bg).
+fn paint_cells(text: &str, cols: usize, rows: usize) -> Vec<Vec<Cell>> {
+    let mut grid = vec![vec![(' ', (255, 255, 255), (0, 0, 0)); cols]; rows];
+    let mut row = 0usize;
+    let mut col = 0usize;
+    let mut fg = (255, 255, 255);
+    let mut bg = (0, 0, 0);
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            if chars.peek() == Some(&'[') {
+                chars.next();
+                let mut seq = String::new();
+                for c2 in chars.by_ref() {
+                    if c2.is_ascii_alphabetic() {
+                        if c2 == 'H' {
+                            row = 0;
+                            col = 0;
+                        } else if c2 == 'm' {
+                            let parts: Vec<&str> = seq.split(';').collect();
+                            let mut i = 0;
+                            while i < parts.len() {
+                                if (parts[i] == "38" || parts[i] == "48")
+                                    && parts.get(i + 1) == Some(&"2")
+                                    && i + 4 < parts.len()
+                                {
+                                    let rgb = (
+                                        parts[i + 2].parse().unwrap_or(0),
+                                        parts[i + 3].parse().unwrap_or(0),
+                                        parts[i + 4].parse().unwrap_or(0),
+                                    );
+                                    if parts[i] == "38" {
+                                        fg = rgb;
+                                    } else {
+                                        bg = rgb;
+                                    }
+                                    i += 5;
+                                } else {
+                                    i += 1;
+                                }
+                            }
+                        }
+                        break;
+                    }
+                    seq.push(c2);
+                }
+            }
+            continue;
+        }
+        if c == '\r' {
+            col = 0;
+            continue;
+        }
+        if c == '\n' {
+            row += 1;
+            continue;
+        }
+        if row < rows && col < cols {
+            grid[row][col] = (c, fg, bg);
+        }
+        col += 1;
+    }
+    grid
+}
+
 /// Characters a terminal shows: bytes outside SGR escape sequences
 /// (ESC ... m, the only escapes screen_text emits).
 fn visible_cells(line: &str) -> usize {

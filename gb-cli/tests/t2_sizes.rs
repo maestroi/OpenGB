@@ -1,6 +1,6 @@
 //! Window-fit fallback at the reporter's sizes (250x110, 180x80, 100x40):
 //! every window shows the largest 160×72 half-block picture that fits,
-//! centred, sampled nearest-neighbour from a headless --screenshot of the
+//! centred, sampled by block average from a headless --screenshot of the
 //! same frame count. 250x110 and 180x80 stay 1:1. 100x40 fills the short
 //! window instead of dropping to an 80×36 darkest-block picture. Exact RGB,
 //! no unpainted cells inside the picture, and a readable status row. The
@@ -36,21 +36,40 @@ fn fit_layout(cols: usize, rows: usize) -> (usize, usize, usize) {
     (pw, pr, (cols - pw) / 2)
 }
 
-/// Nearest-neighbour resample of a 160×144 RGB frame to pw × ph: each output
-/// pixel is the source pixel at the centre of its block. 160×144 is the
-/// identity.
+/// Block resample of a 160×144 RGB frame to pw × ph: average the source
+/// block, unless at least 34% of it is dark, in which case keep the darkest
+/// shade. 160×144 is the identity.
 fn downscale_near(px: &[u8], pw: usize, ph: usize) -> Vec<u8> {
     let mut out = vec![0u8; pw * ph * 3];
     for y in 0..ph {
-        let y0 = (y * 144 / ph).min(143);
+        let y0 = y * 144 / ph;
         let y1 = (((y + 1) * 144).div_ceil(ph).max(y0 + 1)).min(144);
-        let yy = (y0 + y1 - 1) / 2;
         for x in 0..pw {
-            let x0 = (x * 160 / pw).min(159);
+            let x0 = x * 160 / pw;
             let x1 = (((x + 1) * 160).div_ceil(pw).max(x0 + 1)).min(160);
-            let xx = (x0 + x1 - 1) / 2;
-            let i = (yy * 160 + xx) * 3;
-            out[(y * pw + x) * 3..][..3].copy_from_slice(&px[i..i + 3]);
+            let mut sum = 0u32;
+            let mut n = 0u32;
+            let mut dark = 0u32;
+            let mut max_shade = 0u8;
+            for yy in y0..y1 {
+                for xx in x0..x1 {
+                    let i = (yy * 160 + xx) * 3;
+                    let shade = shade_of((px[i], px[i + 1], px[i + 2]));
+                    sum += shade as u32;
+                    n += 1;
+                    if shade >= 2 {
+                        dark += 1;
+                    }
+                    max_shade = max_shade.max(shade);
+                }
+            }
+            let shade = if dark * 100 >= n * 34 {
+                max_shade as usize
+            } else {
+                ((sum + n / 2) / n) as usize
+            };
+            let c = SHADES[shade];
+            out[(y * pw + x) * 3..][..3].copy_from_slice(&[c.0, c.1, c.2]);
         }
     }
     out
@@ -165,7 +184,7 @@ impl VtScreen {
                     ' ' | '\u{a0}' => (bg, bg),
                     '\u{2580}' => (fg, bg), // upper half block
                     '\u{2584}' => (bg, fg), // lower half block
-                    _ => (fg, fg),          // full block
+                    _ => (fg, bg),          // full block: fg is the top shade, bg the bottom
                 };
                 let t = SHADES[shade_of(top) as usize];
                 let b = SHADES[shade_of(bot) as usize];
@@ -298,7 +317,7 @@ impl Drop for Guard {
 
 /// Drive the real binary on a raw cols×rows pty, settle the copyright screen,
 /// and compare the rebuilt picture region exactly against the headless
-/// reference of the same frame count, nearest-neighbour resampled to the
+/// reference of the same frame count, block-average resampled to the
 /// window-fit picture.
 fn run_size(cols: usize, rows: usize) {
     let bin = env!("CARGO_BIN_EXE_gb-cli");
@@ -384,7 +403,7 @@ fn run_size(cols: usize, rows: usize) {
     let frames = screen.homes;
     assert!(frames > 0, "{tag}: no frame redraws (\\x1b[H) seen");
 
-    // The headless reference of the same frame count, nearest-neighbour
+    // The headless reference of the same frame count, block-average
     // resampled to the window-fit picture — never our own capture.
     let full_path = evid.join(format!("t2_sizes.{tag}.full.png"));
     let st = Command::new(bin)
