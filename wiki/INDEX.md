@@ -5,3 +5,4 @@
 - [[Rename gb-cli to opengb]] — M1a rename, opengb_name test, CARGO_BIN_EXE, gb_cli crate
 - [[Acceptance Checks]] — acceptance-m1..m10.sh, fetch-mooneye/run-mooneye helpers, Mooneye Fibonacci protocol, mem_timing pass text, MBC3 synthetic ROMs, M7/M8 play legs
 - [[Terminal Layout]] — integer scale s in {1,2,4,8}, darkest-block resample, 100x40 80x36, Libbet fade f51, STAT mode timing
+- [[Dmg Acid2]] — static single reference image, LYC handler loop $021C–$02DF, no second scene; "animate" check premise false
