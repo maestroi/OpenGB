@@ -14,7 +14,7 @@ exists (see PLAN.md). The two below run today and can fail:
   seen red against a stub that printed "blank" for everything)
 - **png-down2** (M8): `python3 checks/test_png.py` — down2 cases: `checks/png.py down2` halves a 2x-upscaled reference (every 2x2 block uniform, DMG palette mapped to nearest 0/85/170/255 shade); seen red before the mode existed (rc 2) and on a non-uniform block / odd size (rc 1, no output). The real reference leg: `python3 checks/png.py down2 /tmp/opencode/renegade-title.png /tmp/opencode/renegade-title-160.png && python3 checks/png.py cmp /tmp/opencode/ren-600.png /tmp/opencode/renegade-title-160.png` printed `identical` (rc 0) against a 600-frame gb-cli screenshot, and `DIFF 1 pixel` (rc 1) after flipping one pixel of the downscaled reference
 - **png-grey** (M7): `python3 checks/test_png.py` — grey cases: `checks/png.py grey` rewrites a reference 1:1 as "L", each DMG-palette colour mapped to the nearest 0/85/170/255 shade (screenshot1.bmp is 160x144 RGB, the headless screenshot is grayscale); seen red before the mode existed (rc 2). The real reference leg: `python3 checks/png.py grey /tmp/opencode/tobu-ref.bmp /tmp/opencode/tobu-grey2.png` then `png.py cmp` against an independently computed mapping printed `identical` (rc 0); acceptance-m7 greys the reference before its `png.py cmp`, so it is red today only because the current build draws Tobu all-white (M7b), not on the mapping.
-- **pacing** (M6): `cargo test -q -p gb-cli --test pacing` — `schedule_next` (ahead sleeps the remainder, behind resyncs and drops frames, never debt) and `hold_expired` (a tap is sampled for at least `MIN_HOLD_FRAMES` frames however slow a redraw is, plus `HOLD`); seen red: 2 hold tests failed on the wall-clock-only expiry before the frame floor landed.
+- **pacing** (M6): `cargo test -q -p opengb --test pacing` — `schedule_next` (ahead sleeps the remainder, behind resyncs and drops frames, never debt) and `hold_expired` (a tap is sampled for at least `MIN_HOLD_FRAMES` frames however slow a redraw is, plus `HOLD`); seen red: 2 hold tests failed on the wall-clock-only expiry before the frame floor landed.
 - **check-gates** (M4/M8): `python3 checks/test_lookgate.py && python3 checks/test_lookshape.py`
   (the gates m4.sh/m8.sh judge terminal captures with, against real `openloop
   look` output lines; seen red against stubs that exit 0 for everything — the
@@ -25,14 +25,14 @@ exists (see PLAN.md). The two below run today and can fail:
   documented $014D checksum; seen red against the stub — 5 failures, e.g.
   `left: TooSmall, right: Unsupported(5)` — and against a corrupted acid2 copy
   via GB_TEST_ROM — 2 failures)
-- **stack-end-to-end** (M3a): `cargo run -q -p gb-cli -- --headless --frames
+- **stack-end-to-end** (M3a): `cargo run -q -p opengb -- --headless --frames
   3 --screenshot /tmp/opencode/m3a.png roms/dmg-acid2.gb && python3 -c "from
   PIL import Image; im = Image.open('/tmp/opencode/m3a.png'); assert im.size
   == (160, 144), im.size; print(im.size)"` (drives the wired stack over a real
   ROM; the PNG is read back by independent Pillow at exact 160×144 — seen red
   on a truncated ROM, CLI exits 1 "TooSmall", and on a 16×16 PNG, the assert
   fails; the picture is blank until M3b, which is allowed at M3a)
-- **cli-info** (M2): `cargo test -p gb-cli --test info` (real binary `--info` on
+- **cli-info** (M2): `cargo test -p opengb --test info` (real binary `--info` on
   the committed ROMs against header values dumped independently — DMG-ACID2 /
   ROM ONLY / 32 KiB, LIBBET ($0143 colour flag) / ROM ONLY, CPU_INSTRS / MBC1 /
   64 KiB when fetched — plus missing / too-small / unsupported-type inputs that
@@ -40,21 +40,21 @@ exists (see PLAN.md). The two below run today and can fail:
   ("unknown flag --info", 3 failures) and on a deliberately wrong type name
   "ROM-ONLY" (2 failures))
 
-- **ppu-reference** (M3b): `cargo test -p gb-cli --test ppu_reference` — runs the real
+- **ppu-reference** (M3b): `cargo test -p opengb --test ppu_reference` — runs the real
   binary 600 frames on roms/dmg-acid2.gb and compares the screenshot to
   test-roms/reference-dmg.png with the independent `checks/png.py cmp` (never this
   program's own output); skips when the reference is absent so a fresh clone stays
   green. Seen red on the pre-M3b PPU (blank screenshot) and on a deliberately
   corrupted reference (1-pixel corruption → "DIFF 1 pixel", test fails).
-- **term-render** (M4): `cargo test -p gb-cli --test term_render` — half-block
+- **term-render** (M4): `cargo test -p opengb --test term_render` — half-block
   rendering of the 600-frame dmg-acid2 picture judged against
   test-roms/reference-dmg.png (png crate decode; lit/unlit = the rule
   `openloop look` decodes captures by: ▀▄█ vs anything else, background = most
   common colour), plus exact characters on a synthetic frame; skips when the
   reference is absent. Seen red on a one-pixel white→black corruption of the
   reference (mismatch 1 vs 0).
-- **term-mode** (M4/T2): `cargo test -p gb-cli --test t2_scale && cargo test -p
-  gb-cli --test term_mode` — T2 scale-to-fit: the real binary on a raw 80×40
+- **term-mode** (M4/T2): `cargo test -p opengb --test t2_scale && cargo test -p
+  opengb --test term_mode` — T2 scale-to-fit: the real binary on a raw 80×40
   pty draws (no "too small" refusal) a picture of exactly 80×36 painted cells +
   a status row, and its rebuilt 80×72 shade image equals a headless
   --screenshot of the same frame count downscaled 2×2 (darkest pixel of each
@@ -70,27 +70,27 @@ exists (see PLAN.md). The two below run today and can fail:
   bit4 $20 → d-pad, pressed = 0, $30 → $F, groups don't leak). Seen red with
   A/B swapped in read_joypad ("left: 6, right: 5").
 - **serial-special** (M5a): `./checks/fetch-test-roms.sh && cargo run -q -p
-  gb-cli -- --headless --serial test-roms/cpu_instrs/individual/01-special.gb |
+  opengb -- --headless --serial test-roms/cpu_instrs/individual/01-special.gb |
   grep -q Passed` — Blargg's own "Passed" string over the emulated link cable
-  (the same assertion lives in `cargo test -p gb-cli --test serial`, which
+  (the same assertion lives in `cargo test -p opengb --test serial`, which
   skips when the ROM is absent). Seen red pre-M5a ("unknown flag --serial",
   exit 1), then with the flag wired but the CPU broken (empty output, then the
   ROM's own "Failed #6" from the DAA test — both genuine failures).
-- **individual-all** (M5b): `cargo test -p gb-cli --test individual` — all 11
+- **individual-all** (M5b): `cargo test -p opengb --test individual` — all 11
   Blargg individual CPU ROMs must print their own "Passed" over serial at the
   default headless frames (one test per ROM; skips when a ROM is absent, so
   run `./checks/fetch-test-roms.sh` first). Seen red pre-M5b: 7 of 11 failed
   (02/03/04/07/09/10/11 — empty output, "Failed", or an alu.rs ADD overflow
   panic), and each fix was verified against the gameboy-doctor reference
   trace before the ROM passed.
-- **all-in-one** (M5): `cargo test -p gb-cli --test all_in_one` — the
+- **all-in-one** (M5): `cargo test -p opengb --test all_in_one` — the
   all-in-one `cpu_instrs.gb` (MBC1) at the DEFAULT headless frames (no
   --frames, GOAL "Success looks like" 1's literal `--headless --serial`)
   must print all 11 `NN:ok` markers and end with the ROM's own `Passed all
   tests` (string present in the ROM per `strings`; skips when the ROM is
   absent). Seen red on the pre-fix 2048-frame default: "missing the ROM's
   '10:ok' marker" — output stops mid test 10.
-- **instr-timing** (M6): `cargo test -p gb-cli --test instr_timing` — the real
+- **instr-timing** (M6): `cargo test -p opengb --test instr_timing` — the real
   binary runs Blargg's `instr_timing.gb` headless at the default frames and the
   ROM's own `Passed` must be the exact last line (skips when the ROM is absent;
   run `./checks/fetch-test-roms.sh` first). Seen red pre-fix: the ROM's
@@ -98,7 +98,7 @@ exists (see PLAN.md). The two below run today and can fail:
   455 cycles ahead of the CPU per scanline chunk, and cycle counts were
   inflated: LDH 16 vs the table's 12, LD (HL),n 8 vs 12, (HL)-operand LD 4 vs
   8, CB (HL) 15 vs 16).
-- **log-format** (M7a): `cargo test -p gb-cli --test log_flag` — the real
+- **log-format** (M7a): `cargo test -p opengb --test log_flag` — the real
   binary's `--log FILE` writes Gameboy Doctor lines: the first line must equal
   the documented post-boot state (GOAL "Facts about the target") with PCMEM
   dumped independently from the ROM file, every line must be the 11-field
@@ -127,7 +127,7 @@ exists (see PLAN.md). The two below run today and can fail:
    is a weak criterion (any non-uniform frame passes) — M8a is not covered only
    by it, since m8.sh's lookshape/cmp gates judge the real picture, so no
    strengthening item; do not treat this bullet as the render gate.
-- **help** (M9): `cargo test -p gb-cli --test help` — the real binary's `--help`
+- **help** (M9): `cargo test -p opengb --test help` — the real binary's `--help`
   exits 0 and lists the flags GOAL.md documents (`--info`, `--headless`,
   `--frames`, `--screenshot`, `--serial`, `--log`) plus the key map (Backspace =
   Select); `--version` prints the manifest version (the PLAN ruling's local
@@ -136,7 +136,7 @@ exists (see PLAN.md). The two below run today and can fail:
   instead of a bare "no ROM given". Seen red pre-change: "gb-cli: unknown flag
   --help" / "unknown flag --version" exit 1, and the no-args message "gb-cli:
   no ROM given" with no hint.
-- **t1-term** (T1): `cargo test -p gb-cli --test t1_term` — drives the real
+- **t1-term** (T1): `cargo test -p opengb --test t1_term` — drives the real
   binary on a raw 160×80 pty the way the reporter did (wait the status line,
   watch the copyright screen settle, Enter into the floor), rebuilds the raw VT
   stream in true VT order (SGR before glyph, \x1b[H homes, an unlit cell paints
@@ -155,7 +155,7 @@ exists (see PLAN.md). The two below run today and can fail:
   capture). Seen red on a deliberately corrupted reference (`T1_REPRO_REF`
   pointing at a white→black-flipped copy: "DIFF 2491 pixels … first divergent
   cell: row 0 col 0: terminal #FFFFFF vs headless #000000" rc1), and in
-  `cargo test -p gb-cli --test t1_term` while the script was absent
+  `cargo test -p opengb --test t1_term` while the script was absent
   ("checks/t1_repro.py is absent"); green after: "png.py cmp: identical".
 - **t1-repro-sizes** (T1 reopening): `python3 checks/t1_repro_sizes.py` — the
   reporter's reopened fault reproduced at the sizes they tried (160×80, 180×80,
@@ -179,7 +179,7 @@ exists (see PLAN.md). The two below run today and can fail:
   (`T1_ROM=/tmp/does-not-exist.gb`: "t1-ux: FAIL — ROM not found" rc1); green
   on the current tree: "t1-ux: ok — launch, first frame, keys with pauses,
   clean exit, terminal==headless at all 4 reporter sizes" rc0.
-- **kitty-graphics** (T3): `cargo test -p gb-cli --test kitty_graphics` — the real
+- **kitty-graphics** (T3): `cargo test -p opengb --test kitty_graphics` — the real
   binary on a raw pty answers the protocol's documented probe (APC query action
   `a=q` + DA1) and CSI 14t with a known 640×576 pixel window, then 150 complete
   APC G image chunks must arrive; the test decodes the base64 payloads itself and
@@ -192,7 +192,7 @@ exists (see PLAN.md). The two below run today and can fail:
   caught two real scaling bugs — a missing vertical replication ("276480 !=
   1105920" decoded bytes) and a row-tiled horizontal loop (frame-80 text band
   6624 px) — both invisible on blank frames; green: "frames=150 … diff 0 px".
-- **gfx-alt** (T3): `cargo test -p gb-cli --test gfx_alt` — when the kitty APC
+- **gfx-alt** (T3): `cargo test -p opengb --test gfx_alt` — when the kitty APC
   probe is unanswered, the binary must fall down the cascade on the same tty:
   sixel = DA1 answered with level code 4 (xterm ctlseqs), then 150 complete DCS
   sixel images whose decoded per-pixel register assignment matches the headless
@@ -207,7 +207,7 @@ exists (see PLAN.md). The two below run today and can fail:
   no iTerm detection"); mid-development the unclaimed-pixel compare caught a
   real encoder fault — the RLE path wrote the sixel char's decimal code
   (`!160126`) instead of the char (`!160~`); green: "3 passed".
-- **t2-sizes** (T2 reopen): `cargo test -p gb-cli --test t2_sizes` — the real
+- **t2-sizes** (T2 reopen): `cargo test -p opengb --test t2_sizes` — the real
   binary on raw ptys at the reporter's reopened sizes (250×110, 180×80,
   100×40): the rebuilt picture (true-VT-order rebuild of the raw stream) must
   equal a headless `--screenshot` of the same frame count downscaled by the
@@ -234,10 +234,10 @@ exists (see PLAN.md). The two below run today and can fail:
   (`T5_SIZES_BAD=1`: "first frame: 5760 px differ; first divergent cell: row 0
   col 0: terminal #FFFFFF vs headless #000000" rc1); green on the current tree:
   "t5-sizes: ok — 173x56 matches its headless reference (shape, painted,
-  status)" rc0. `cargo test -p gb-cli --test t2_sizes` ("3 passed") and
+  status)" rc0. `cargo test -p opengb --test t2_sizes` ("3 passed") and
   `python3 checks/t1_repro_sizes.py` ("ok — all 4 sizes") stay green in the same
   increment. Evidence: `.git/openloop-evidence/t5_sizes.txt`.
-- **t4-strobe** (T4-a): `cargo test -p gb-cli --test t4_kitty -- t4_strobe` — the
+- **t4-strobe** (T4-a): `cargo test -p opengb --test t4_kitty -- t4_strobe` — the
   real binary on a raw pty answering the kitty probe the way kitty does
   (checks/t4_kitty_pty.py: APC `a=q` + DA1, CSI 14t/16t), status line waited, title
   settled, Enter into the floor one key at a time with pauses, then the raw stream's
@@ -265,7 +265,7 @@ exists (see PLAN.md). The two below run today and can fail:
   T6_KITTY_BAD=1 flips the references white<->black — red ("23040 px differ").
   Unit lock: checks/test_t6_kitty.py (blank/half-drawn/match verdicts).
   Evidence: `.git/openloop-evidence/t6_kitty.txt`.
-- **t6-kitty-picture** (T6): `cargo test -p gb-cli --test t6_kitty` — the T6
+- **t6-kitty-picture** (T6): `cargo test -p opengb --test t6_kitty` — the T6
   reproduce+fix lock: the real binary on a pty answering with real kitty
   0.32.2's exact bytes (checks/t6_kitty_pty.py: probe → `ESC_Gi=31;OK` + DA1
   `ESC[?62;c`, CSI 14t/16t), judging the raw stream: detection settles once
@@ -278,7 +278,7 @@ exists (see PLAN.md). The two below run today and can fail:
   reader). Seen red pre-fix ("image #1 deleted the image id 1 it replaced —
   the displayed picture is removed before its replacement is complete").
   Evidence: `.git/openloop-evidence/t6_kitty.txt`.
-- **tmux-fallback** (M4/M8 regression): `cargo test -p gb-cli --test tmux_fallback`
+- **tmux-fallback** (M4/M8 regression): `cargo test -p opengb --test tmux_fallback`
   — with TMUX set (the env tmux puts in every pane process) and tmux's own DA1
   answer (`ESC[?1;2;4c`, level 4, captured from a real tmux 3.4 pane) injected
   on the tty, the binary must keep the half-block picture + status line and send

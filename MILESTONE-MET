@@ -1,5 +1,4 @@
-M1a check:
+M1a check (verbatim, exit 0):
 $ cargo build --release -p opengb && ./target/release/opengb --version | grep -q '^opengb ' && ./target/release/opengb --headless --frames 3 --screenshot /tmp/opencode/m1a.png roms/dmg-acid2.gb && python3 -c "from PIL import Image; assert Image.open('/tmp/opencode/m1a.png').size == (160, 144)"
-(exit 0; --version prints `opengb 0.1.0`; screenshot Pillow-asserted (160, 144))
-$ ./verify.sh
-verify.sh: all checks passed.
+--version prints `opengb 0.1.0`; screenshot Pillow-asserted (160, 144).
+Guard: the 10 CHECKS.md suites formerly run as `-p gb-cli` (help, tmux_fallback, ppu_reference, term_render, gfx_alt, kitty_graphics, t2_sizes, instr_timing, all_in_one, t1_term) now run as `-p opengb` and all pass; `./verify.sh` -> "verify.sh: all checks passed."

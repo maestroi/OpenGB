@@ -35,16 +35,16 @@ jobs:
       # wrong output: the ROMs' own result strings and the independent
       # checks/png.py compare against the downloaded reference-dmg.png.
       - name: Outcome 1 — cpu_instrs passes all tests over serial
-        run: cargo run -q -p gb-cli -- --headless --serial test-roms/cpu_instrs/cpu_instrs.gb | tail -1 | grep -qx 'Passed all tests'
+        run: cargo run -q -p opengb -- --headless --serial test-roms/cpu_instrs/cpu_instrs.gb | tail -1 | grep -qx 'Passed all tests'
       - name: Outcome 2 — instr_timing passes over serial
-        run: cargo run -q -p gb-cli -- --headless --serial test-roms/instr_timing/instr_timing.gb | tail -1 | grep -qx 'Passed'
+        run: cargo run -q -p opengb -- --headless --serial test-roms/instr_timing/instr_timing.gb | tail -1 | grep -qx 'Passed'
       - name: Outcome 3 — dmg-acid2 screenshot is identical to reference-dmg.png
         run: |
-          cargo run -q -p gb-cli -- --headless --frames 600 --screenshot /tmp/ci-acid2.png roms/dmg-acid2.gb
+          cargo run -q -p opengb -- --headless --frames 600 --screenshot /tmp/ci-acid2.png roms/dmg-acid2.gb
           python3 checks/png.py cmp /tmp/ci-acid2.png test-roms/reference-dmg.png | grep -q '^identical'
       - name: Outcome 5 — --info on the three ROMs
         run: |
-          info() { cargo run -q -p gb-cli -- --info "$1"; }
+          info() { cargo run -q -p opengb -- --info "$1"; }
           info roms/dmg-acid2.gb | grep -q '^title: DMG-ACID2$'
           info roms/dmg-acid2.gb | grep -q '^type: ROM ONLY$'
           info test-roms/cpu_instrs/cpu_instrs.gb | grep -q '^title: CPU_INSTRS$'
