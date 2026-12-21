@@ -46,6 +46,14 @@ exists (see PLAN.md). The two below run today and can fail:
   MBC5+RAM+BATTERY, MBC5+RUMBLE, MBC5+RUMBLE+RAM, MBC5+RUMBLE+RAM+BATTERY);
   seen red before the change (6 failures: bare `MBC5` for $19–$1B,
   `Unsupported(28/29/30)` for $1C–$1E) and green after (6 passed)
+- **mbc1-ram-bank** (M2): `cargo test -q -p gb-core --test mbc1_ram_bank` — synthetic
+  MBC1 carts (Mmu API): on the 64 KiB ROM / 8 KiB RAM header of Mooneye's
+  `ram_64kb.gb`, mode 1 + secondary register $03 must not move $A000 (upper bits
+  ignored on a single-bank RAM cart), while a 32 KiB RAM cart banks $A000
+  independently per secondary register; seen red before the fix (1 failure:
+  `left: 255, right: 66`) and green after (2 passed). The real-ROM leg is
+  `./checks/acceptance-m2.sh` (all MBC1 except `multicart_rom_8Mb` + all MBC5
+  pass the Fibonacci serial protocol; `ram_64kb.gb` sent `66` ×6 before).
 
 - **ppu-reference** (M3b): `cargo test -p opengb --test ppu_reference` — runs the real
   binary 600 frames on roms/dmg-acid2.gb and compares the screenshot to

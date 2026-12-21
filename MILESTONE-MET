@@ -1,5 +1,5 @@
-M2a MBC5 names
-cargo test -q -p opengb --test info_mbc5
-running 6 tests
-test result: ok. 6 passed; 0 failed
-./verify.sh -> verify.sh: all checks passed.
+./checks/acceptance-m2.sh
+PASS test-roms/mooneye/emulator-only/mbc1/ram_64kb.gb
+PASS test-roms/mooneye/emulator-only/mbc5/rom_1Mb.gb
+... (all MBC1 except multicart_rom_8Mb, all MBC5)
+m2: ok

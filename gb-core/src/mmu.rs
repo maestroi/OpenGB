@@ -95,10 +95,22 @@ impl Mmu {
     /// Banked ROM read. $0000–$3FFF is bank 0 except MBC1 mode 1, where the
     /// upper bank bits select that region too. $4000–$7FFF is the current ROM
     /// bank; bank 0 reads as bank 1. Out-of-range banks mirror the ROM.
+    /// MBC1 RAM bank: the secondary register only supplies RAM-bank bits
+    /// on carts with more than one 8 KiB RAM bank (Pan Docs "MBC1": in a
+    /// smaller cartridge the upper bits are ignored); mode 0 locks bank 0.
+    fn mbc1_ram_bank(&self) -> usize {
+        if self.mode1 && self.ram.len() > 0x2000 {
+            self.rom_bank_hi as usize
+        } else {
+            0
+        }
+    }
+
     fn read_rom(&self, addr: u16) -> u8 {
         let bank = if addr < 0x4000 {
-            if self.kind == crate::cartridge::CartKind::Mbc1 && self.mode1 {
-                ((self.rom_bank_hi as usize) << 5) % self.rom_banks()
+            if self.kind == crate::cartridge::CartKind::Mbc1 && self.mode1 && self.rom_banks() > 32
+            {
+                (self.rom_bank_hi as usize) << 5
             } else {
                 0
             }
@@ -124,7 +136,12 @@ impl Mmu {
             crate::cartridge::CartKind::Mbc1 => {
                 let low = (self.rom_bank as u8) & 0x1F;
                 let low = if low == 0 { 1 } else { low };
-                ((self.rom_bank_hi as usize) << 5) | low as usize
+                if banks > 32 {
+                    ((self.rom_bank_hi as usize) << 5) | low as usize
+                } else {
+                    // ROM <= 512 KiB: upper bits not wired to the ROM chip.
+                    low as usize
+                }
             }
             crate::cartridge::CartKind::Mbc3 => {
                 let b = self.rom_bank as usize;
@@ -144,7 +161,7 @@ impl Mmu {
             return OPEN_BUS;
         }
         let bank = match self.kind {
-            crate::cartridge::CartKind::Mbc1 if self.mode1 => self.rom_bank_hi as usize,
+            crate::cartridge::CartKind::Mbc1 => self.mbc1_ram_bank(),
             crate::cartridge::CartKind::Mbc3 | crate::cartridge::CartKind::Mbc5 => {
                 // MBC3 values $08–$0C select RTC registers, not RAM banks.
                 if self.kind == crate::cartridge::CartKind::Mbc3 && self.ram_bank >= 0x08 {
@@ -163,7 +180,7 @@ impl Mmu {
             return;
         }
         let bank = match self.kind {
-            crate::cartridge::CartKind::Mbc1 if self.mode1 => self.rom_bank_hi as usize,
+            crate::cartridge::CartKind::Mbc1 => self.mbc1_ram_bank(),
             crate::cartridge::CartKind::Mbc3 | crate::cartridge::CartKind::Mbc5 => {
                 if self.kind == crate::cartridge::CartKind::Mbc3 && self.ram_bank >= 0x08 {
                     return;

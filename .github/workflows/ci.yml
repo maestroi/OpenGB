@@ -36,6 +36,8 @@ jobs:
       # checks/png.py compare against the downloaded reference-dmg.png.
       - name: Outcome 1 — cpu_instrs passes all tests over serial
         run: cargo run -q -p opengb -- --headless --serial test-roms/cpu_instrs/cpu_instrs.gb | tail -1 | grep -qx 'Passed all tests'
+      - name: Outcome 1 — MBC1/MBC5 Mooneye banking passes
+        run: ./checks/acceptance-m2.sh
       - name: Outcome 2 — instr_timing passes over serial
         run: cargo run -q -p opengb -- --headless --serial test-roms/instr_timing/instr_timing.gb | tail -1 | grep -qx 'Passed'
       - name: Outcome 3 — dmg-acid2 screenshot is identical to reference-dmg.png
