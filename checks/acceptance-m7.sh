@@ -1,8 +1,10 @@
 #!/bin/sh
 # acceptance-m7.sh — ACCEPTANCE M7: Tobu Tobu Girl playable. --info prints
 # TOBU / MBC1+RAM+BATTERY / 256 KiB; a 600-frame headless screenshot is
-# pixel-identical to screenshot1.bmp from REFERENCES.md (independent png.py
-# compare); a scripted terminal play starts the game and a Right press
+# pixel-identical to screenshot1.bmp from REFERENCES.md after png.py grey
+# (that reference is 160x144 in the DMG colour palette, the headless
+# screenshot is 0/85/170/255 grayscale — grey maps each colour to the
+# nearest shade, independent png.py compare); a scripted terminal play starts the game and a Right press
 # changes the screen; a headless run leaves a .sav whose size matches the
 # header $0149 RAM-size code. roms/tobu.gb is fetched sha1-verified if absent.
 # Exits 0 exactly when M7 is met.
@@ -31,7 +33,10 @@ curl -fsSL -o /tmp/opencode/tobu-ref.bmp \
     https://raw.githubusercontent.com/gbdev/database/master/entries/tobutobugirl/screenshot1.bmp
 "$BIN" --headless --frames 600 --screenshot "$EVID/acceptance-m7.png" roms/tobu.gb
 python3 -c "from PIL import Image; Image.open('/tmp/opencode/tobu-ref.bmp').convert('RGB').save('$EVID/acceptance-m7.ref.png')"
-python3 checks/png.py cmp "$EVID/acceptance-m7.png" "$EVID/acceptance-m7.ref.png" | grep -q '^identical' \
+rm -f "$EVID/acceptance-m7.ref-grey.png"
+python3 checks/png.py grey "$EVID/acceptance-m7.ref.png" "$EVID/acceptance-m7.ref-grey.png" \
+    || { echo "m7: screenshot1.bmp could not be converted to shades"; exit 1; }
+python3 checks/png.py cmp "$EVID/acceptance-m7.png" "$EVID/acceptance-m7.ref-grey.png" | grep -q '^identical' \
     || { echo "m7: screenshot differs from screenshot1.bmp"; exit 1; }
 
 printf 'wait TOBU\nsleep 4\nkey Enter\nsleep 2\nkey Enter\nsleep 2\nscreen /tmp/opencode/m7.start.txt\nkey Right\nsleep 1\nscreen /tmp/opencode/m7.right.txt\nkey q\nended\n' \

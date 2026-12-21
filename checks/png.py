@@ -5,6 +5,9 @@ Usage:
   png.py FILE              → "blank" if every pixel is one colour, else "notblank WxH K colors"
   png.py shades FILE       → one line per colour "#RRGGBB count" (most common first), then "shades: K"
   png.py cmp A B           → "identical" (exit 0) or "DIFF n pixels[...]" (exit 1); size mismatch = DIFF
+  png.py grey IN OUT       → rewrite IN 1:1 as "L", each colour mapped to
+                             the nearest grayscale shade 0/85/170/255 (the
+                             headless screenshot palette)
   png.py down2 IN OUT      → halve IN by 2x (every 2x2 block must be one
                              colour), mapping each colour to the nearest
                              grayscale shade 0/85/170/255 (the headless
@@ -57,6 +60,22 @@ def _cmd_cmp(a, b):
     return 0
 
 
+def _nearest_shade(r, g, b):
+    return min(
+        (0, 85, 170, 255),
+        key=lambda v: (r - v) ** 2 + (g - v) ** 2 + (b - v) ** 2,
+    )
+
+
+def _cmd_grey(src, dst):
+    im = Image.open(src).convert("RGB")
+    out = Image.new("L", im.size)
+    out.putdata([_nearest_shade(*c) for c in im.getdata()])
+    out.save(dst)
+    print("grey: %dx%d -> %dx%d" % (im.size[0], im.size[1], out.size[0], out.size[1]))
+    return 0
+
+
 def _cmd_down2(src, dst):
     im = Image.open(src).convert("RGB")
     if im.size[0] % 2 or im.size[1] % 2:
@@ -74,11 +93,7 @@ def _cmd_down2(src, dst):
                     file=sys.stderr,
                 )
                 return 1
-            r, g, b = block[0]
-            opx[ox, oy] = min(
-                (0, 85, 170, 255),
-                key=lambda v: (r - v) ** 2 + (g - v) ** 2 + (b - v) ** 2,
-            )
+            opx[ox, oy] = _nearest_shade(*block[0])
     out.save(dst)
     print("down2: %dx%d -> %dx%d" % (im.size[0], im.size[1], out.size[0], out.size[1]))
     return 0
@@ -91,6 +106,8 @@ def main(argv):
         return _cmd_shades(argv[1])
     if len(argv) == 3 and argv[0] == "cmp":
         return _cmd_cmp(argv[1], argv[2])
+    if len(argv) == 3 and argv[0] == "grey":
+        return _cmd_grey(argv[1], argv[2])
     if len(argv) == 3 and argv[0] == "down2":
         return _cmd_down2(argv[1], argv[2])
     print(__doc__.strip().splitlines()[1], file=sys.stderr)

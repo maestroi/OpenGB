@@ -32,11 +32,27 @@ bytes are `[3, 5, 8, 13, 21, 34]`).
   no output) mapping colours to nearest 0/85/170/255 grayscale; the
   downscaled reference then compares `identical` (rc 0) against the
   current build's 160×144 screenshot, and `DIFF 1 pixel` (rc 1) after
-  flipping one pixel. Tobu's `screenshot1.bmp` is already 160×144, so
-  acceptance-m7 needs no down2.
+  flipping one pixel. Tobu's `screenshot1.bmp` is also 160×144 but in the
+  same DMG colour palette, so acceptance-m7 needs `checks/png.py grey`
+  (1:1 colour→nearest-shade) before `png.py cmp` — verified identical
+  against an independently computed mapping of the real BMP; the leg is
+  red today only because the current build draws Tobu all-white (M7b's
+  emulator work), not on the mapping.
 - **verified** (header dumps of the reference copies): Renegade Rush is
   type `$1B`, `$0149=$02` (8 KiB RAM); Tobu's `$0149` is read by
   acceptance-m7 and mapped `$02`→8192, `$03`→32768, `$04`→131072, `$05`→65536.
+
+- **verified** (our build): `t4_strobe` failed because its settle lands on
+  Libbet's boot/copyright phase (static, Start ignored there) and one Enter
+  was judged there; the test now waits for the picture to leave the settled
+  phase before judging Enter. A one-step-per-draw loop also runs game time
+  slower than real time when a kitty draw takes ~50 ms — **theory** for M6
+  to fix with catch-up stepping (an attempted catch-up broke t6_kitty's
+  images==frames invariant, so it was reverted here).
+- **verified** (our build): `gb-cli/tests/pacing.rs` pins `schedule_next`
+  and the `hold_expired` frame floor (`MIN_HOLD_FRAMES`); acceptance-m6
+  runs it under the current `gb-cli` package name (renamed to `opengb` in
+  M1a, test file moves with it).
 
 ## Open gaps in the checks (strengthen in their increments)
 - **theory**: acceptance-m7/m8 scripted play uses two Enters then a Right

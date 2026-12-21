@@ -117,6 +117,30 @@ class PngHelper(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertFalse(os.path.exists(out))
 
+    def test_grey_maps_reference_palette_to_shades(self):
+        # screenshot1.bmp (160x144) uses the DMG palette; the headless
+        # screenshot palette is 0/85/170/255 grayscale. grey maps each
+        # colour to the nearest shade, 1:1 (no downscaling).
+        src = self.path("tobu-ref.png")
+        out = self.path("tobu-grey.png")
+        write_png(src, [(8, 24, 32), (52, 104, 86), (136, 192, 112), (224, 248, 208)], (4, 1))
+        rc, stdout = run("grey", src, out)
+        self.assertEqual(rc, 0)
+        self.assertEqual(stdout.strip(), "grey: 4x1 -> 4x1")
+        self.assertEqual(
+            list(Image.open(out).convert("RGB").getdata()),
+            [(0, 0, 0), (85, 85, 85), (170, 170, 170), (255, 255, 255)],
+        )
+
+    def test_grey_leaves_grayscale_unchanged(self):
+        src = self.path("grey-in.png")
+        out = self.path("grey-out.png")
+        write_png(src, [(0, 0, 0), (85, 85, 85), (170, 170, 170), (255, 255, 255)], (4, 1))
+        rc, _ = run("grey", src, out)
+        self.assertEqual(rc, 0)
+        self.assertEqual(list(Image.open(out).convert("RGB").getdata()),
+                         [(0, 0, 0), (85, 85, 85), (170, 170, 170), (255, 255, 255)])
+
     def test_palette_mode_read_back(self):
         p = self.path("pal.png")
         im = Image.new("P", (2, 1))

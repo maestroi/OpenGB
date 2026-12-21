@@ -121,6 +121,30 @@ const PICTURE_ROWS: usize = 72; // terminal rows of picture
 /// single tap therefore releases by itself instead of sticking.
 const HOLD: Duration = Duration::from_millis(250);
 
+/// Minimum frames a press is sampled for, however slow a redraw is. A
+/// slow draw (a debug kitty frame at scale 8) can outlast `HOLD` before
+/// the next frame is stepped, so a wall-clock-only release can drop a
+/// tap after a single frame and the game never sees the press.
+pub const MIN_HOLD_FRAMES: u32 = 5;
+
+/// Whether a press held for `elapsed` (having been sampled for
+/// `frames_since_press` frames) has outlived `HOLD`. The frame floor
+/// keeps a tap visible for several frames even when redraws are slow.
+pub fn hold_expired(elapsed: Duration, frames_since_press: u32, hold: Duration) -> bool {
+    elapsed >= hold && frames_since_press >= MIN_HOLD_FRAMES
+}
+
+/// Pacing for the play loop: returns `(sleep, next)` for the frame just
+/// drawn. Ahead of schedule, sleep the remainder and advance one frame;
+/// behind (a slow draw), resync `next` to now and drop the missed
+/// frames — never slow the game down to catch up, and never let the
+/// schedule drift.
+pub fn schedule_next(next: Instant, now: Instant, frame_dur: Duration) -> (Duration, Instant) {
+    let next = if next < now { now } else { next };
+    let sleep = next.saturating_duration_since(now);
+    (sleep, next + frame_dur)
+}
+
 /// The 160×144 framebuffer (shade indices 0–3) as 72 rows × 160 characters:
 /// ' ' when both GB rows are white (shade 0), '▀' top lit, '▄' bottom lit,
 /// '█' both — lit = not white, the rule look decodes captures by.
@@ -327,9 +351,10 @@ fn play_loop(cart: &Cartridge, mut draw: impl FnMut(&[u8]) -> io::Result<bool>) 
     let mut next = Instant::now() + frame_dur;
     let mut buttons: u8 = 0;
     let mut held = [None::<Instant>; 8];
-    // A tap must stay down for the frame that follows it. A slow redraw can
-    // outlast HOLD, and releasing before that frame drops the press.
-    let mut fresh = [false; 8];
+    // Frames each held button has been sampled for since its press; a
+    // slow redraw can outlast HOLD before the next frame is stepped, so
+    // expiry also waits for MIN_HOLD_FRAMES samples (hold_expired).
+    let mut seen = [0u32; 8];
     loop {
         while event::poll(Duration::ZERO)? {
             if let Event::Key(k) = event::read()? {
@@ -338,45 +363,40 @@ fn play_loop(cart: &Cartridge, mut draw: impl FnMut(&[u8]) -> io::Result<bool>) 
                         return Ok(());
                     }
                     KeyCode::Char('x') | KeyCode::Char('X') => {
-                        set(&mut buttons, &mut held, &mut fresh, BTN_A, k.kind);
+                        set(&mut buttons, &mut held, &mut seen, BTN_A, k.kind);
                     }
                     KeyCode::Char('z') | KeyCode::Char('Z') => {
-                        set(&mut buttons, &mut held, &mut fresh, BTN_B, k.kind);
+                        set(&mut buttons, &mut held, &mut seen, BTN_B, k.kind);
                     }
-                    KeyCode::Enter => set(&mut buttons, &mut held, &mut fresh, BTN_START, k.kind),
+                    KeyCode::Enter => set(&mut buttons, &mut held, &mut seen, BTN_START, k.kind),
                     KeyCode::Backspace => {
-                        set(&mut buttons, &mut held, &mut fresh, BTN_SELECT, k.kind);
+                        set(&mut buttons, &mut held, &mut seen, BTN_SELECT, k.kind);
                     }
-                    KeyCode::Up => set(&mut buttons, &mut held, &mut fresh, BTN_UP, k.kind),
-                    KeyCode::Down => set(&mut buttons, &mut held, &mut fresh, BTN_DOWN, k.kind),
-                    KeyCode::Left => set(&mut buttons, &mut held, &mut fresh, BTN_LEFT, k.kind),
-                    KeyCode::Right => set(&mut buttons, &mut held, &mut fresh, BTN_RIGHT, k.kind),
+                    KeyCode::Up => set(&mut buttons, &mut held, &mut seen, BTN_UP, k.kind),
+                    KeyCode::Down => set(&mut buttons, &mut held, &mut seen, BTN_DOWN, k.kind),
+                    KeyCode::Left => set(&mut buttons, &mut held, &mut seen, BTN_LEFT, k.kind),
+                    KeyCode::Right => set(&mut buttons, &mut held, &mut seen, BTN_RIGHT, k.kind),
                     _ => {}
                 }
             }
         }
         // release holds that timed out (no release event will come)
         let now = Instant::now();
-        for (i, t) in held.iter_mut().enumerate() {
-            if fresh[i] {
-                continue;
-            }
-            if buttons & (1 << i) != 0 && !t.is_some_and(|t| now.duration_since(t) < HOLD) {
-                buttons &= !(1 << i);
+        for (i, t) in held.iter().enumerate() {
+            if buttons & (1 << i) != 0 {
+                seen[i] += 1;
+                if t.is_some_and(|t| hold_expired(now.duration_since(t), seen[i], HOLD)) {
+                    buttons &= !(1 << i);
+                }
             }
         }
         gb.mmu_mut().set_buttons(buttons);
         gb.step(CYCLES_PER_FRAME);
-        fresh = [false; 8];
         if !draw(gb.frame_buffer())? {
             return Ok(());
         }
-        let now = Instant::now();
-        if next < now {
-            next = now; // behind real time: resync instead of drifting
-        }
-        let sleep = next.saturating_duration_since(now);
-        next += frame_dur;
+        let (sleep, new_next) = schedule_next(next, Instant::now(), frame_dur);
+        next = new_next;
         std::thread::sleep(sleep);
     }
 }
@@ -483,7 +503,7 @@ fn play_iterm(cart: &Cartridge, out: &mut Stdout) -> io::Result<()> {
 fn set(
     buttons: &mut u8,
     held: &mut [Option<Instant>; 8],
-    fresh: &mut [bool; 8],
+    seen: &mut [u32; 8],
     bit: u8,
     kind: KeyEventKind,
 ) {
@@ -491,10 +511,10 @@ fn set(
     if kind == KeyEventKind::Release {
         *buttons &= !bit;
         held[i] = None;
-        fresh[i] = false;
+        seen[i] = 0;
     } else {
         *buttons |= bit;
         held[i] = Some(Instant::now());
-        fresh[i] = true;
+        seen[i] = 0;
     }
 }

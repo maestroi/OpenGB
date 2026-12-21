@@ -408,13 +408,34 @@ fn t4_strobe() {
         "the settled picture is blank — the compare proves nothing"
     );
 
-    // 3. One key at a time with pauses: Enter into the floor; it must react.
-    send("key 0d");
+    // 3. One key at a time with pauses: Enter into the floor; it must
+    // react. The settle above can land on the boot/copyright screen
+    // (Libbet's first frames are static and Start is ignored there —
+    // the game advances on its own), so first wait for the picture to
+    // leave the settled phase, then judge Enter from the next phase.
     wait(
         &|p: &Pump| {
             p.last_img
                 .as_ref()
                 .map(|(_, _, px)| !blank(px) && *px != settled_px)
+                .unwrap_or(false)
+        },
+        Duration::from_secs(60),
+        "the picture never left the settled boot phase — the game is not advancing",
+    );
+    let phase_px = pump
+        .lock()
+        .unwrap()
+        .last_img
+        .as_ref()
+        .map(|(_, _, px)| px.clone())
+        .expect("no image after the boot phase");
+    send("key 0d");
+    wait(
+        &|p: &Pump| {
+            p.last_img
+                .as_ref()
+                .map(|(_, _, px)| !blank(px) && *px != phase_px)
                 .unwrap_or(false)
         },
         Duration::from_secs(15),
