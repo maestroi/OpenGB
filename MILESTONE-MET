@@ -1,5 +1,5 @@
-./checks/acceptance-m2.sh
-PASS test-roms/mooneye/emulator-only/mbc1/ram_64kb.gb
-PASS test-roms/mooneye/emulator-only/mbc5/rom_1Mb.gb
-... (all MBC1 except multicart_rom_8Mb, all MBC5)
-m2: ok
+M3a MBC3 names and boot — `cargo test -q -p opengb --test info_mbc3`
+running 5 tests
+.....
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+./verify.sh → "verify.sh: all checks passed."
