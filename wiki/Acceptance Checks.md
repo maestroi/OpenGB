@@ -23,6 +23,17 @@ bytes are `[3, 5, 8, 13, 21, 34]`).
   `roms/dmg-acid2.gb` copies (types `$0F`/`$10`/`$13`, header checksum
   recomputed) for `--info` names + no-panic only, and pins MBC3 banking
   behaviour with `cargo test -p gb-core --test mbc3` instead.
+- **verified** (Pillow dump of the downloaded `screenshots/title.png` and a
+  600-frame gb-cli screenshot of sha1-verified RenegadeRush.gb): the
+  reference is 320×288 in the 4-colour DMG palette
+  ((8,24,32),(52,104,86),(136,192,112),(224,248,208)), every 2×2 block
+  uniform — an exact 2× nearest-neighbour upscale of the native frame.
+  `checks/png.py down2` halves it (non-uniform block or odd size → rc 1,
+  no output) mapping colours to nearest 0/85/170/255 grayscale; the
+  downscaled reference then compares `identical` (rc 0) against the
+  current build's 160×144 screenshot, and `DIFF 1 pixel` (rc 1) after
+  flipping one pixel. Tobu's `screenshot1.bmp` is already 160×144, so
+  acceptance-m7 needs no down2.
 - **verified** (header dumps of the reference copies): Renegade Rush is
   type `$1B`, `$0149=$02` (8 KiB RAM); Tobu's `$0149` is read by
   acceptance-m7 and mapped `$02`→8192, `$03`→32768, `$04`→131072, `$05`→65536.

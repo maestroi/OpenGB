@@ -11,6 +11,7 @@ exists (see PLAN.md). The two below run today and can fail:
 - **png-helper** (M3): `python3 checks/test_png.py`
   (checks/png.py read back with exact expected values from Pillow-built images;
   seen red against a stub that printed "blank" for everything)
+- **png-down2** (M8): `python3 checks/test_png.py` — down2 cases: `checks/png.py down2` halves a 2x-upscaled reference (every 2x2 block uniform, DMG palette mapped to nearest 0/85/170/255 shade); seen red before the mode existed (rc 2) and on a non-uniform block / odd size (rc 1, no output). The real reference leg: `python3 checks/png.py down2 /tmp/opencode/renegade-title.png /tmp/opencode/renegade-title-160.png && python3 checks/png.py cmp /tmp/opencode/ren-600.png /tmp/opencode/renegade-title-160.png` printed `identical` (rc 0) against a 600-frame gb-cli screenshot, and `DIFF 1 pixel` (rc 1) after flipping one pixel of the downscaled reference
 - **check-gates** (M4/M8): `python3 checks/test_lookgate.py && python3 checks/test_lookshape.py`
   (the gates m4.sh/m8.sh judge terminal captures with, against real `openloop
   look` output lines; seen red against stubs that exit 0 for everything — the
