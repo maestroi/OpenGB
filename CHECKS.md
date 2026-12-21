@@ -4,6 +4,7 @@ Checks for the milestone scripts (`checks/m1.sh … m9.sh`) are not listed here:
 each proves its ACCEPTANCE milestone and only passes once that milestone's code
 exists (see PLAN.md). The two below run today and can fail:
 
+- **opengb-rename** (M1a): `cargo test -q -p opengb --test opengb_name` — binary located by walking up from the test executable (no CARGO_BIN_EXE_*), asserting `--version` starts `opengb ` with the manifest version, `--help` usage is `opengb`, and the no-args / unknown-flag errors are `opengb:`-prefixed with no `gb-cli` anywhere; seen red pre-rename (2 failures: no `opengb` binary found) and green after. The headless leg is the PLAN M1a check itself (release build + `--version` + 3-frame dmg-acid2 screenshot read back by Pillow at 160×144).
 - **test-roms** (M3/M5–M7): `./checks/fetch-test-roms.sh --check`
   (sha1-verifies the 14 downloaded ROMs/references against REFERENCES.md and the
   recorded hashes; fails on a missing file or mismatch — seen red on a corrupted

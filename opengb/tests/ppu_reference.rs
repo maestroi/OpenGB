@@ -1,6 +1,6 @@
 //! M3b/M3 ground truth: the headless screenshot of dmg-acid2 must be
 //! pixel-identical to test-roms/reference-dmg.png (the reference picture the
-//! test ROM ships), judged by checks/png.py — Pillow, independent of gb-cli's
+//! test ROM ships), judged by checks/png.py — Pillow, independent of opengb's
 //! own PNG writer — never by this project's own parser. Skipped when the
 //! reference has not been downloaded (checks/fetch-test-roms.sh); the repo's
 //! own ROM roms/dmg-acid2.gb is always present.
@@ -8,7 +8,7 @@
 use std::process::Command;
 
 fn bin() -> &'static str {
-    env!("CARGO_BIN_EXE_gb-cli")
+    env!("CARGO_BIN_EXE_opengb")
 }
 
 fn repo_root() -> String {
@@ -24,7 +24,7 @@ fn acid2_screenshot_matches_reference() {
         return;
     }
     let rom = format!("{root}/roms/dmg-acid2.gb");
-    let shot = std::env::temp_dir().join("gb-cli-test-ppu-reference.png");
+    let shot = std::env::temp_dir().join("opengb-test-ppu-reference.png");
     let _ = std::fs::remove_file(&shot);
 
     // 600 frames (~10 s at 59.7 fps): dmg-acid2's picture is static once
@@ -39,10 +39,10 @@ fn acid2_screenshot_matches_reference() {
             &rom,
         ])
         .output()
-        .expect("run gb-cli");
+        .expect("run opengb");
     assert!(
         out.status.success(),
-        "gb-cli failed: {}",
+        "opengb failed: {}",
         String::from_utf8_lossy(&out.stderr)
     );
 

@@ -6,7 +6,7 @@
 use std::process::Command;
 
 fn bin() -> &'static str {
-    env!("CARGO_BIN_EXE_gb-cli")
+    env!("CARGO_BIN_EXE_opengb")
 }
 
 #[test]
@@ -22,10 +22,10 @@ fn instr_timing_passes() {
     let out = Command::new(bin())
         .args(["--headless", "--serial", rom])
         .output()
-        .expect("run gb-cli");
+        .expect("run opengb");
     assert!(
         out.status.success(),
-        "gb-cli failed: {}",
+        "opengb failed: {}",
         String::from_utf8_lossy(&out.stderr)
     );
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();

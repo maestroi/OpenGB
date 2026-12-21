@@ -5,7 +5,7 @@
 set -e
 cd "$(dirname "$0")/.."
 
-GB() { cargo run -q -p gb-cli -- "$@"; }
+GB() { cargo run -q -p opengb -- "$@"; }
 
 info_has() { # rom title type
     out=$(GB --info "$1")
@@ -36,7 +36,7 @@ head -c 100 /dev/zero > test-roms/too-small.gb
 bad test-roms/too-small.gb
 python3 - <<'EOF'
 data = bytearray(open('roms/dmg-acid2.gb', 'rb').read())
-data[0x147] = 0x08  # ROM+RAM — not a type gb-cli supports (GOAL)
+data[0x147] = 0x08  # ROM+RAM — not a type opengb supports (GOAL)
 open('test-roms/unsupported-type.gb', 'wb').write(data)
 EOF
 bad test-roms/unsupported-type.gb

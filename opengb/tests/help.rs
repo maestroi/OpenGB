@@ -1,12 +1,12 @@
 //! M9: `--help` prints usage and exits 0 (the first probe a person tries);
 //! running with no ROM at all points at that usage instead of a bare
 //! "no ROM given". Expected flags/keys are the ones GOAL.md documents —
-//! never gb-cli's own output.
+//! never opengb's own output.
 
 use std::process::Command;
 
 fn bin() -> &'static str {
-    env!("CARGO_BIN_EXE_gb-cli")
+    env!("CARGO_BIN_EXE_opengb")
 }
 
 #[test]
@@ -14,7 +14,7 @@ fn help_exits_zero_and_lists_the_documented_flags() {
     let out = Command::new(bin())
         .arg("--help")
         .output()
-        .expect("run gb-cli");
+        .expect("run opengb");
     assert!(
         out.status.success(),
         "--help exited with {:?}: {}",
@@ -48,7 +48,7 @@ fn version_prints_the_manifest_version() {
     let out = Command::new(bin())
         .arg("--version")
         .output()
-        .expect("run gb-cli");
+        .expect("run opengb");
     assert!(
         out.status.success(),
         "--version exited with {:?}: {}",
@@ -58,7 +58,7 @@ fn version_prints_the_manifest_version() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     // The PLAN ruling's local release proof: the build prints the manifest's
     // version (single-sourced in the root Cargo.toml; cargo hands that same
-    // value to the binary as CARGO_PKG_VERSION — never gb-cli's own output).
+    // value to the binary as CARGO_PKG_VERSION — never opengb's own output).
     let want = env!("CARGO_PKG_VERSION");
     assert!(
         stdout.contains(want),
@@ -68,7 +68,7 @@ fn version_prints_the_manifest_version() {
 
 #[test]
 fn no_rom_points_at_usage() {
-    let out = Command::new(bin()).output().expect("run gb-cli");
+    let out = Command::new(bin()).output().expect("run opengb");
     assert!(!out.status.success(), "a no-args run must not succeed");
     let text = format!(
         "{}{}",

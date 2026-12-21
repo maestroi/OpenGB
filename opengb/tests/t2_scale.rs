@@ -1,6 +1,6 @@
 //! T2 — scale-to-fit terminal picture (goal change: ACCEPTANCE M4 rewritten;
 //! the ticket outranks GOAL's small-terminal one-line message). Drives the
-//! built gb-cli on a raw pty at 80x40 the way the item's check does (wait the
+//! built opengb on a raw pty at 80x40 the way the item's check does (wait the
 //! status line, watch the picture settle), captures the raw VT stream, parses
 //! it in true VT order (SGR before glyph, \x1b[H homes), rebuilds the scaled
 //! picture (80x36 cells -> 80x72 GB pixels, half-block rule) and compares it,
@@ -279,7 +279,7 @@ impl Drop for Guard {
 
 #[test]
 fn small_terminal_draws_a_scaled_picture_of_the_headless_frame() {
-    let bin = env!("CARGO_BIN_EXE_gb-cli");
+    let bin = env!("CARGO_BIN_EXE_opengb");
     let rom = concat!(env!("CARGO_MANIFEST_DIR"), "/../roms/libbet.gb");
     let root = repo_root();
     let git_dir = String::from_utf8_lossy(

@@ -2,7 +2,7 @@
 """Tests for checks/png.py — the independent PNG reader used by the milestone checks.
 
 Run: python3 checks/test_png.py
-Ground truth: images built here with Pillow (independent of gb-cli) and exact
+Ground truth: images built here with Pillow (independent of opengb) and exact
 expected outputs; every assertion compares against those exact values.
 """
 import os

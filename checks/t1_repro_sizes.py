@@ -2,7 +2,7 @@
 """t1_repro_sizes.py — the reporter's reopened picture fault, reproduced at
 the sizes they tried (exit 0 = pass, every size).
 
-Drives the real gb-cli on raw ptys at 160x80, 180x80, 250x110 and 100x40 the
+Drives the real opengb on raw ptys at 160x80, 180x80, 250x110 and 100x40 the
 way the reporter did — one key at a time with pauses: wait the status line,
 watch the copyright screen settle — parses each raw stream in true VT order
 (SGR before glyph, \\x1b[H homes, \\x1b[2J clears), rebuilds the terminal
@@ -337,8 +337,8 @@ def main():
     rom = os.environ.get("T1_ROM", str(ROOT / "roms" / "libbet.gb"))
     if not Path(rom).is_file():
         fail("ROM not found: %s" % rom)
-    subprocess.run(["cargo", "build", "-q", "-p", "gb-cli"], cwd=ROOT, check=True)
-    binp = str(ROOT / "target" / "debug" / "gb-cli")
+    subprocess.run(["cargo", "build", "-q", "-p", "opengb"], cwd=ROOT, check=True)
+    binp = str(ROOT / "target" / "debug" / "opengb")
     git_dir = (
         subprocess.run(["git", "rev-parse", "--git-dir"], cwd=ROOT, capture_output=True)
         .stdout.decode()

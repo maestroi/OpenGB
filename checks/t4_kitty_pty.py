@@ -3,7 +3,7 @@
 graphics protocol's documented probe the way kitty does (the APC query action
 `a=q` plus DA1, CSI 14t with the window's pixel size, CSI 16t with the cell
 size — graphics-protocol.rst "Querying support and available transmission
-mediums"). Used by `cargo test -p gb-cli --test t4_kitty`; also drivable by
+mediums"). Used by `cargo test -p opengb --test t4_kitty`; also drivable by
 hand.
 
 argv: COLS ROWS PXW PXH CELLW CELLH BIN ROM   (initial window; PXW/PXH are the

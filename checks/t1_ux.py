@@ -170,8 +170,8 @@ def main():
     rom = os.environ.get("T1_ROM", str(ROOT / "roms" / "libbet.gb"))
     if not Path(rom).is_file():
         fail("ROM not found: %s" % rom)
-    subprocess.run(["cargo", "build", "-q", "-p", "gb-cli"], cwd=ROOT, check=True)
-    binp = str(ROOT / "target" / "debug" / "gb-cli")
+    subprocess.run(["cargo", "build", "-q", "-p", "opengb"], cwd=ROOT, check=True)
+    binp = str(ROOT / "target" / "debug" / "opengb")
     evid = Path(os.environ.get("T1_UX_EVID", str(ROOT / ".git" / "openloop-evidence")))
     evid.mkdir(parents=True, exist_ok=True)
     for cols, rows in R.SIZES:

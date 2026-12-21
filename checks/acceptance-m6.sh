@@ -6,14 +6,14 @@
 # by the pacing tests in the CLI crate's tests/pacing.rs (schedule_next:
 # behind schedule it resyncs and drops drawn frames, never game time;
 # hold_expired keeps a tap sampled for several frames). The crate is
-# renamed gb-cli -> opengb in M1a; the test file moves with it and this
+# renamed opengb -> opengb in M1a; the test file moves with it and this
 # line then reads `-p opengb`. Exits 0 exactly when M6 is met.
 set -eu
 cd "$(dirname "$0")/.."
 
 cargo build --release -p opengb
 BIN=target/release/opengb
-cargo test -q -p gb-cli --test pacing
+cargo test -q -p opengb --test pacing
 
 printf 'wait LIBBET\nsleep 2\nscreen /tmp/opencode/m6.before.txt\nkey p\nsleep 1\nscreen /tmp/opencode/m6.paused.txt\nkey p\nsleep 1\nscreen /tmp/opencode/m6.resumed.txt\nkey q\nended\n' \
     | openloop play --size 160x80 -- "$BIN" roms/libbet.gb >/dev/null

@@ -6,7 +6,7 @@
 
 use std::time::{Duration, Instant};
 
-use gb_cli::term::{hold_expired, schedule_next, MIN_HOLD_FRAMES};
+use opengb::term::{hold_expired, schedule_next, MIN_HOLD_FRAMES};
 
 const FRAME: Duration = Duration::from_millis(16);
 const HOLD: Duration = Duration::from_millis(250);

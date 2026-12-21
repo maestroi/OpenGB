@@ -120,7 +120,7 @@ impl Drop for Guard {
 /// a reader thread filling a shared buffer. Returns (stdin, buffer, guard).
 type SpawnedPty = (Arc<Mutex<ChildStdin>>, Arc<Mutex<Vec<u8>>>, Guard);
 fn spawn_pty() -> SpawnedPty {
-    let bin = env!("CARGO_BIN_EXE_gb-cli");
+    let bin = env!("CARGO_BIN_EXE_opengb");
     let rom = concat!(env!("CARGO_MANIFEST_DIR"), "/../roms/libbet.gb");
     let cmd = format!("stty rows 80 cols 160; exec '{bin}' '{rom}'");
     let mut child = Command::new("script")
@@ -167,7 +167,7 @@ fn wait(buf: &Arc<Mutex<Vec<u8>>>, pred: &dyn Fn(&[u8]) -> bool, timeout: Durati
 /// The headless --screenshot of `frames` frames as RGB (png decoder = an
 /// independent reader); the headless run is the reference, never our capture.
 fn headless_rgb(frames: usize, tmp: &str) -> Vec<Rgb> {
-    let bin = env!("CARGO_BIN_EXE_gb-cli");
+    let bin = env!("CARGO_BIN_EXE_opengb");
     let rom = concat!(env!("CARGO_MANIFEST_DIR"), "/../roms/libbet.gb");
     let path = std::env::temp_dir().join(tmp);
     let st = Command::new(bin)

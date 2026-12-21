@@ -12,7 +12,7 @@
 use std::process::Command;
 
 fn bin() -> &'static str {
-    env!("CARGO_BIN_EXE_gb-cli")
+    env!("CARGO_BIN_EXE_opengb")
 }
 
 /// Every line must be exactly the documented Gameboy Doctor shape.
@@ -70,16 +70,16 @@ fn assert_doctor_shape(line: &str, n: usize) {
 #[test]
 fn first_line_is_documented_post_boot_state() {
     let rom = concat!(env!("CARGO_MANIFEST_DIR"), "/../roms/dmg-acid2.gb");
-    let log = std::env::temp_dir().join("gb-cli-log-flag-first.log");
+    let log = std::env::temp_dir().join("opengb-log-flag-first.log");
     let out = Command::new(bin())
         .args(["--headless", "--frames", "2", "--log"])
         .arg(&log)
         .arg(rom)
         .output()
-        .expect("run gb-cli");
+        .expect("run opengb");
     assert!(
         out.status.success(),
-        "gb-cli failed: {}",
+        "opengb failed: {}",
         String::from_utf8_lossy(&out.stderr)
     );
     // PCMEM ground truth: the 4 bytes at $0100 read straight from the ROM.
@@ -132,19 +132,19 @@ fn probe_rom() -> Vec<u8> {
 #[test]
 fn ly_reads_90_in_log_mode_only() {
     let dir = std::env::temp_dir();
-    let rom = dir.join("gb-cli-log-flag-probe.gb");
+    let rom = dir.join("opengb-log-flag-probe.gb");
     std::fs::write(&rom, probe_rom()).expect("write probe rom");
-    let log = dir.join("gb-cli-log-flag-probe.log");
+    let log = dir.join("opengb-log-flag-probe.log");
     // Log mode: LY reads $90, so the link cable carries $90.
     let out = Command::new(bin())
         .args(["--headless", "--frames", "2", "--serial", "--log"])
         .arg(&log)
         .arg(&rom)
         .output()
-        .expect("run gb-cli");
+        .expect("run opengb");
     assert!(
         out.status.success(),
-        "gb-cli failed: {}",
+        "opengb failed: {}",
         String::from_utf8_lossy(&out.stderr)
     );
     assert_eq!(
@@ -160,7 +160,7 @@ fn ly_reads_90_in_log_mode_only() {
         .args(["--headless", "--frames", "2", "--serial"])
         .arg(&rom)
         .output()
-        .expect("run gb-cli");
+        .expect("run opengb");
     assert!(out.status.success());
     assert_ne!(
         out.stdout,

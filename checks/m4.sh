@@ -13,13 +13,13 @@ mkdir -p "$EVID"
 
 ./checks/fetch-test-roms.sh >/dev/null
 cp test-roms/reference-dmg.png "$EVID/m4.ref.png"
-cargo build -q -p gb-cli || { echo "m4: gb-cli does not build"; exit 1; }
+cargo build -q -p opengb || { echo "m4: opengb does not build"; exit 1; }
 
 # Small terminal (80x40): the picture scales to fit — 80x36 cells = a real
 # 80x72 GB-pixel picture (frame line + at least one shape); no refusal.
 printf 'wait DMG-ACID2\nsleep 2\nscreen %s/m4.small.txt\nkey Escape\nended\n' \
     "$EVID" |
-    openloop play --size 80x40 -- cargo run -q -p gb-cli -- roms/dmg-acid2.gb
+    openloop play --size 80x40 -- cargo run -q -p opengb -- roms/dmg-acid2.gb
 ! head -1 "$EVID/m4.small.txt" | grep -q 'too small'
 head -36 "$EVID/m4.small.txt" > "$EVID/m4.small.game.txt"
 openloop look "$EVID/m4.small.game.txt" -o "$EVID/m4.small.look.png" \
@@ -32,7 +32,7 @@ grep -qE '^[[:space:]]+[0-9]+x[0-9]+ #' "$EVID/m4.small.look.txt"
 # quits. The capture is the terminal text (play's screen step strips colour).
 printf 'wait DMG-ACID2\nkey Right\nkey x\nkey z\nkey Enter\nkey BSpace\nscreen %s/m4.txt\nkey Escape\nended\n' \
     "$EVID" |
-    openloop play --size 160x80 -- cargo run -q -p gb-cli -- roms/dmg-acid2.gb
+    openloop play --size 160x80 -- cargo run -q -p opengb -- roms/dmg-acid2.gb
 
 # Judge the picture: the top 72 terminal rows are the frame (2 GB rows per
 # terminal row); the status line below is not part of the reference. look's

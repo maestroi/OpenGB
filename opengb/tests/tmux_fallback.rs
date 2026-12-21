@@ -59,7 +59,7 @@ impl Drop for Guard {
 /// The real binary on a raw pty (script(1) + stty) with TMUX set, exactly as
 /// tmux sets it inside a pane.
 fn spawn_tmux_pty() -> SpawnedPty {
-    let bin = env!("CARGO_BIN_EXE_gb-cli");
+    let bin = env!("CARGO_BIN_EXE_opengb");
     let rom = concat!(env!("CARGO_MANIFEST_DIR"), "/../roms/libbet.gb");
     let cmd = format!("stty rows 80 cols 160; exec '{bin}' '{rom}'");
     let mut child = Command::new("script")

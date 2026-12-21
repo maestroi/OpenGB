@@ -1,4 +1,4 @@
-//! gb-cli — terminal Game Boy (DMG) frontend. M2: `--info ROM` prints the
+//! opengb — terminal Game Boy (DMG) frontend. M2: `--info ROM` prints the
 //! cartridge header; M3: the headless end-to-end run
 //! (`--headless --frames N --screenshot out.png ROM`); M4: the terminal UI
 //! (no `--headless`: raw mode, half-block picture, status line, key map).
@@ -8,13 +8,13 @@
 
 use std::{env, fs, process};
 
-use gb_cli::term;
 use gb_core::cartridge::{CartKind, Cartridge};
 use gb_core::cpu::CpuState;
 use gb_core::gb::{Gb, Observer, CYCLES_PER_FRAME};
+use opengb::term;
 
 fn die(msg: &str) -> ! {
-    eprintln!("gb-cli: {msg}");
+    eprintln!("opengb: {msg}");
     process::exit(1);
 }
 
@@ -68,8 +68,8 @@ fn run_terminal(cart: &Cartridge) {
 
 fn too_small(have: Option<String>) -> ! {
     match have {
-        Some(h) => println!("gb-cli: terminal too small: needs 1x2, got {h}"),
-        None => println!("gb-cli: terminal size unknown — run gb-cli in a terminal"),
+        Some(h) => println!("opengb: terminal too small: needs 1x2, got {h}"),
+        None => println!("opengb: terminal size unknown — run opengb in a terminal"),
     }
     process::exit(0);
 }
@@ -111,9 +111,9 @@ impl Observer for CliObserver {
 /// exactly the ones GOAL.md "How a person uses it" documents.
 fn print_help() -> ! {
     println!(
-        "gb-cli — play a Game Boy (DMG) ROM in your terminal\n\
+        "opengb — play a Game Boy (DMG) ROM in your terminal\n\
          \n\
-         usage: gb-cli [flags] ROM\n\
+         usage: opengb [flags] ROM\n\
          \n\
          flags:\n\
          \x20 --info             print the cartridge header (title, type, sizes,\n\
@@ -156,7 +156,7 @@ fn main() {
             // The PLAN ruling's local release proof: the binary prints the
             // manifest's version (single-sourced in the root Cargo.toml).
             "--version" => {
-                println!("gb-cli {}", env!("CARGO_PKG_VERSION"));
+                println!("opengb {}", env!("CARGO_PKG_VERSION"));
                 process::exit(0);
             }
             "--serial" => serial = true,
@@ -193,7 +193,7 @@ fn main() {
         }
         i += 1;
     }
-    let rom_path = rom.unwrap_or_else(|| die("no ROM given — run `gb-cli --help` for usage"));
+    let rom_path = rom.unwrap_or_else(|| die("no ROM given — run `opengb --help` for usage"));
     let bytes =
         fs::read(&rom_path).unwrap_or_else(|e| die(&format!("cannot read {rom_path}: {e}")));
     let cart = Cartridge::load(&bytes)

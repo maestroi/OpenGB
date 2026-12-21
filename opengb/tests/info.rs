@@ -3,13 +3,13 @@
 //! a too-small file or an unsupported type each print one line and exit 1.
 //!
 //! Expected values are dumped independently from the ROM headers (Pan Docs
-//! "The Cartridge Header" layout, GOAL.md type table) — never from gb-cli's
+//! "The Cartridge Header" layout, GOAL.md type table) — never from opengb's
 //! own output.
 
 use std::process::Command;
 
 fn bin() -> &'static str {
-    env!("CARGO_BIN_EXE_gb-cli")
+    env!("CARGO_BIN_EXE_opengb")
 }
 
 fn rom(rel: &str) -> String {
@@ -20,7 +20,7 @@ fn info(path: &str) -> std::process::Output {
     Command::new(bin())
         .args(["--info", path])
         .output()
-        .expect("run gb-cli")
+        .expect("run opengb")
 }
 
 /// One line per field, exact values dumped from the ROM header bytes.
@@ -118,7 +118,7 @@ fn info_missing_file_is_one_line_exit_1() {
 #[test]
 fn info_too_small_file_is_one_line_exit_1() {
     let mut p = std::env::temp_dir();
-    p.push(format!("gb-cli-test-{}-info-tiny.gb", std::process::id()));
+    p.push(format!("opengb-test-{}-info-tiny.gb", std::process::id()));
     std::fs::write(&p, [0u8; 100]).unwrap();
     let out = info(p.to_str().unwrap());
     let _ = std::fs::remove_file(&p);
@@ -127,12 +127,12 @@ fn info_too_small_file_is_one_line_exit_1() {
 
 #[test]
 fn info_unsupported_type_is_one_line_exit_1() {
-    // acid2 with $0147 = $08 (ROM+RAM): a type gb-cli does not support (GOAL).
+    // acid2 with $0147 = $08 (ROM+RAM): a type opengb does not support (GOAL).
     let mut data = std::fs::read(rom("roms/dmg-acid2.gb")).unwrap();
     data[0x147] = 0x08;
     let mut p = std::env::temp_dir();
     p.push(format!(
-        "gb-cli-test-{}-info-badtype.gb",
+        "opengb-test-{}-info-badtype.gb",
         std::process::id()
     ));
     std::fs::write(&p, &data).unwrap();

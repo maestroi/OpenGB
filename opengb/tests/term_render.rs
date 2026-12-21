@@ -5,13 +5,13 @@
 //! unlit (its ttyFrame), and checks/m4.sh demands every one of the 160×144
 //! pixels agree lit/unlit with reference-dmg.png's non-background pixels. This
 //! test applies the same decode to our characters against that PNG (read back
-//! with the png decoder, independent of anything gb-cli writes).
+//! with the png decoder, independent of anything opengb writes).
 //! Ground truth 2 — the documented encoding on a synthetic frame: two Game Boy
 //! rows per terminal row, white rows unlit (a space).
 
-use gb_cli::term;
 use gb_core::cartridge::Cartridge;
 use gb_core::gb::{Gb, CYCLES_PER_FRAME};
+use opengb::term;
 
 fn acid2_cart() -> Cartridge {
     Cartridge::load(

@@ -1,5 +1,5 @@
 //! T1 — the picture a real terminal shows must equal the headless picture.
-//! Drives the built gb-cli on a raw pty at 160x80 the way the reporter did
+//! Drives the built opengb on a raw pty at 160x80 the way the reporter did
 //! (one key at a time with pauses: wait the status line, watch the copyright
 //! screen settle, Enter into the floor), captures the raw VT stream, parses
 //! it in true VT order (SGR before glyph, \x1b[H homes), rebuilds the 160x144
@@ -242,7 +242,7 @@ impl Drop for Guard {
 
 #[test]
 fn terminal_picture_equals_the_headless_picture() {
-    let bin = env!("CARGO_BIN_EXE_gb-cli");
+    let bin = env!("CARGO_BIN_EXE_opengb");
     let rom = concat!(env!("CARGO_MANIFEST_DIR"), "/../roms/libbet.gb");
     let root = repo_root();
     let git_dir = String::from_utf8_lossy(

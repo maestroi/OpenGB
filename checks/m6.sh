@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 
 ./checks/fetch-test-roms.sh >/dev/null
 
-out=$(cargo run -q -p gb-cli -- --headless --serial test-roms/instr_timing/instr_timing.gb)
+out=$(cargo run -q -p opengb -- --headless --serial test-roms/instr_timing/instr_timing.gb)
 printf '%s\n' "$out" | tail -1 | grep -qx 'Passed' || {
     echo "m6: final line is not 'Passed':"; printf '%s\n' "$out" | tail -3; exit 1; }
 if printf '%s\n' "$out" | grep -q 'Failed'; then

@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 
 ./checks/fetch-test-roms.sh >/dev/null
 
-out=$(cargo run -q -p gb-cli -- --headless --serial test-roms/cpu_instrs/cpu_instrs.gb)
+out=$(cargo run -q -p opengb -- --headless --serial test-roms/cpu_instrs/cpu_instrs.gb)
 printf '%s\n' "$out" | tail -1 | grep -qx 'Passed all tests' || {
     echo "m5: final line is not 'Passed all tests':"; printf '%s\n' "$out" | tail -3; exit 1; }
 n=$(printf '%s\n' "$out" | grep -oE '[0-9]{2}:ok' | wc -l)
@@ -17,7 +17,7 @@ if printf '%s\n' "$out" | grep -q 'Failed'; then
 fi
 
 for f in test-roms/cpu_instrs/individual/*.gb; do
-    o=$(cargo run -q -p gb-cli -- --headless --serial "$f")
+    o=$(cargo run -q -p opengb -- --headless --serial "$f")
     printf '%s\n' "$o" | grep -qx 'Passed' || { echo "m5: $f did not print 'Passed'"; exit 1; }
 done
 

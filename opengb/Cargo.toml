@@ -1,5 +1,5 @@
 [package]
-name = "gb-cli"
+name = "opengb"
 version.workspace = true
 edition.workspace = true
 description = "Terminal Game Boy (DMG) frontend"

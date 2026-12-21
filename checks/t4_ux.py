@@ -8,7 +8,7 @@ the resize the picture is rebuilt to the new picture area with nothing stale
 outside it, the help/status line in full on one row, the settled picture equal
 to a fresh headless --screenshot of the same frame count, and q quits clean.
 
-argv: [BIN] [ROM]  (default ./target/release/gb-cli roms/libbet.gb)
+argv: [BIN] [ROM]  (default ./target/release/opengb roms/libbet.gb)
 exit 0 only when every verdict passes; prints the failing verdict otherwise.
 """
 import base64
@@ -18,7 +18,7 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BIN = sys.argv[1] if len(sys.argv) > 1 else "./target/release/gb-cli"
+BIN = sys.argv[1] if len(sys.argv) > 1 else "./target/release/opengb"
 ROM = sys.argv[2] if len(sys.argv) > 2 else "roms/libbet.gb"
 CELLW, CELLH = 10, 20
 fails = []

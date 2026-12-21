@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""png.py — independent PNG reader for the milestone checks (uses Pillow, never gb-cli's own code).
+"""png.py — independent PNG reader for the milestone checks (uses Pillow, never opengb's own code).
 
 Usage:
   png.py FILE              → "blank" if every pixel is one colour, else "notblank WxH K colors"

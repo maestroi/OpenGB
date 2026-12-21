@@ -28,13 +28,13 @@ done
 rm -rf /tmp/opencode/fresh
 git clone -q . /tmp/opencode/fresh
 cargo build --manifest-path /tmp/opencode/fresh/Cargo.toml
-FRESH=/tmp/opencode/fresh/target/debug/gb-cli
-test -x "$FRESH" || { echo "m9: fresh clone produced no gb-cli binary"; exit 1; }
+FRESH=/tmp/opencode/fresh/target/debug/opengb
+test -x "$FRESH" || { echo "m9: fresh clone produced no opengb binary"; exit 1; }
 
 # Version single-sourced in the root Cargo.toml and printed by the fresh binary.
 v=$(sed -n 's/^version = "\([^"]*\)".*/\1/p' Cargo.toml | head -1)
 test -n "$v" || { echo "m9: no version in Cargo.toml"; exit 1; }
-"$FRESH" --version | grep -q "$v" || { echo "m9: fresh gb-cli --version does not print $v"; exit 1; }
+"$FRESH" --version | grep -q "$v" || { echo "m9: fresh opengb --version does not print $v"; exit 1; }
 
 # Outcome 5 headless as a smoke test (outcomes 1-3 run headless in CI via m5/m6/m3).
 "$FRESH" --info roms/libbet.gb | grep -q 'LIBBET' || { echo "m9: --info libbet failed"; exit 1; }

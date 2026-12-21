@@ -273,7 +273,7 @@ impl Drop for Guard {
 
 #[test]
 fn t4_strobe() {
-    let bin = env!("CARGO_BIN_EXE_gb-cli");
+    let bin = env!("CARGO_BIN_EXE_opengb");
     let rom = concat!(env!("CARGO_MANIFEST_DIR"), "/../roms/libbet.gb");
     let py = concat!(env!("CARGO_MANIFEST_DIR"), "/../checks/t4_kitty_pty.py");
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

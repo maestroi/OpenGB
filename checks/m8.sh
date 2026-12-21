@@ -20,11 +20,11 @@ EVID="$(git rev-parse --git-dir)/openloop-evidence"
 mkdir -p "$EVID"
 
 ./checks/fetch-test-roms.sh >/dev/null
-cargo build -q -p gb-cli || { echo "m8: gb-cli does not build"; exit 1; }
+cargo build -q -p opengb || { echo "m8: opengb does not build"; exit 1; }
 
 printf 'wait LIBBET\nsleep 9\nscreen %s/m8.title.txt\nkey Enter\nsleep 3\nscreen %s/m8.rest.txt\nkey Up\nsleep 1\nscreen %s/m8.roll.txt\nkey Left\nsleep 1\nscreen %s/m8.roll2.txt\nkey Right\nsleep 1\nscreen %s/m8.roll3.txt\nkey Down\nsleep 1\nscreen %s/m8.roll4.txt\nkey x\nkey Left\nsleep 0.5\nscreen %s/m8.jump.txt\nkey Enter BSpace x z\nsleep 10\nscreen %s/m8.reset.txt\nkey Escape\nended\n' \
     "$EVID" "$EVID" "$EVID" "$EVID" "$EVID" "$EVID" "$EVID" "$EVID" |
-    openloop play --size 160x80 --pace 0 -- cargo run -q -p gb-cli -- roms/libbet.gb
+    openloop play --size 160x80 --pace 0 -- cargo run -q -p opengb -- roms/libbet.gb
 
 # Gate 2 — rolling moved the marble: the first roll capture that differs from
 # the pre-roll one (the tutorial closet lays a track per roll, 0/04 -> 1/04).

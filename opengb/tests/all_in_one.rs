@@ -1,6 +1,6 @@
 //! M5 ground truth: the all-in-one cpu_instrs.gb (MBC1, all 11 tests in one
 //! ROM) run with the DEFAULT headless frames — GOAL "Success looks like" 1
-//! uses `gb-cli --headless --serial` with no --frames — must print every
+//! uses `opengb --headless --serial` with no --frames — must print every
 //! test's `NN:ok` marker and end with the ROM's own `Passed all tests`
 //! (`strings` on the ROM contains that exact string; not this project's
 //! output). Skipped when the ROM has not been fetched
@@ -9,7 +9,7 @@
 use std::process::Command;
 
 fn bin() -> &'static str {
-    env!("CARGO_BIN_EXE_gb-cli")
+    env!("CARGO_BIN_EXE_opengb")
 }
 
 #[test]
@@ -25,10 +25,10 @@ fn all_in_one_passes_with_default_frames() {
     let out = Command::new(bin())
         .args(["--headless", "--serial", rom])
         .output()
-        .expect("run gb-cli");
+        .expect("run opengb");
     assert!(
         out.status.success(),
-        "gb-cli failed: {}",
+        "opengb failed: {}",
         String::from_utf8_lossy(&out.stderr)
     );
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();

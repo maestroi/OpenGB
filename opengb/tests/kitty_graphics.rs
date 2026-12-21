@@ -206,7 +206,7 @@ impl Drop for Guard {
 
 #[test]
 fn kitty_probe_gets_real_pixel_frames_matching_headless() {
-    let bin = env!("CARGO_BIN_EXE_gb-cli");
+    let bin = env!("CARGO_BIN_EXE_opengb");
     let rom = concat!(env!("CARGO_MANIFEST_DIR"), "/../roms/libbet.gb");
     let root = repo_root();
     let git_dir = String::from_utf8_lossy(

@@ -133,15 +133,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gb-cli"
-version = "0.1.0"
-dependencies = [
- "crossterm",
- "gb-core",
- "png",
-]
-
-[[package]]
 name = "gb-core"
 version = "0.1.0"
 
@@ -208,6 +199,15 @@ dependencies = [
  "log",
  "wasi",
  "windows-sys",
+]
+
+[[package]]
+name = "opengb"
+version = "0.1.0"
+dependencies = [
+ "crossterm",
+ "gb-core",
+ "png",
 ]
 
 [[package]]

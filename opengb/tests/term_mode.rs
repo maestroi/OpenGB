@@ -9,7 +9,7 @@
 use std::process::{Command, Stdio};
 
 fn bin() -> &'static str {
-    env!("CARGO_BIN_EXE_gb-cli")
+    env!("CARGO_BIN_EXE_opengb")
 }
 
 fn acid2() -> String {
@@ -25,7 +25,7 @@ fn terminal_mode_without_tty_is_one_line_and_exits_zero() {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .output()
-        .expect("run gb-cli");
+        .expect("run opengb");
     let text = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),

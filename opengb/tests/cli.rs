@@ -1,10 +1,10 @@
 //! CLI end-to-end tests (M3a): the real binary, real ROM, PNG read back byte
-//! by byte per the PNG spec (independent of gb-cli's own writer).
+//! by byte per the PNG spec (independent of opengb's own writer).
 
 use std::process::Command;
 
 fn bin() -> &'static str {
-    env!("CARGO_BIN_EXE_gb-cli")
+    env!("CARGO_BIN_EXE_opengb")
 }
 
 fn acid2() -> String {
@@ -13,7 +13,7 @@ fn acid2() -> String {
 
 fn tmp_png(name: &str) -> std::path::PathBuf {
     let mut p = std::env::temp_dir();
-    p.push(format!("gb-cli-test-{}-{}.png", std::process::id(), name));
+    p.push(format!("opengb-test-{}-{}.png", std::process::id(), name));
     p
 }
 
@@ -31,7 +31,7 @@ fn headless_saves_160x144_png() {
             &acid2(),
         ])
         .output()
-        .expect("run gb-cli");
+        .expect("run opengb");
     assert!(
         out.status.success(),
         "stderr: {}",
@@ -51,7 +51,7 @@ fn missing_rom_exits_1_without_panicking() {
     let out = Command::new(bin())
         .args(["--headless", "/nonexistent/no-such-rom.gb"])
         .output()
-        .expect("run gb-cli");
+        .expect("run opengb");
     assert_eq!(out.status.code(), Some(1));
     assert!(!out.stderr.is_empty(), "no error line printed");
 }
@@ -59,12 +59,12 @@ fn missing_rom_exits_1_without_panicking() {
 #[test]
 fn truncated_rom_exits_1_without_panicking() {
     let mut p = std::env::temp_dir();
-    p.push(format!("gb-cli-test-{}-trunc.gb", std::process::id()));
+    p.push(format!("opengb-test-{}-trunc.gb", std::process::id()));
     std::fs::write(&p, [0u8; 100]).unwrap();
     let out = Command::new(bin())
         .args(["--headless", p.to_str().unwrap()])
         .output()
-        .expect("run gb-cli");
+        .expect("run opengb");
     let _ = std::fs::remove_file(&p);
     assert_eq!(out.status.code(), Some(1));
     assert!(!out.stderr.is_empty());

@@ -320,7 +320,7 @@ impl Drop for Guard {
 /// reference of the same frame count, block-average resampled to the
 /// window-fit picture.
 fn run_size(cols: usize, rows: usize) {
-    let bin = env!("CARGO_BIN_EXE_gb-cli");
+    let bin = env!("CARGO_BIN_EXE_opengb");
     let rom = concat!(env!("CARGO_MANIFEST_DIR"), "/../roms/libbet.gb");
     let evid = evid_dir();
     let (pw, pr, off_x) = fit_layout(cols, rows);

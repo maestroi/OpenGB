@@ -13,7 +13,7 @@ pub const CYCLES_PER_FRAME: u32 = 456 * 154;
 /// Observes the console from the CLI (ARCHITECTURE.md): `before_exec` is
 /// called for every executed instruction BEFORE it runs (PCMEM = the 4 bytes
 /// at PC) and `serial_byte` for every link-cable byte sent. Implemented in
-/// gb-cli; drives `--log` (M7a) and `--serial` (M5a).
+/// opengb; drives `--log` (M7a) and `--serial` (M5a).
 pub trait Observer {
     fn before_exec(&mut self, s: &CpuState, pc_mem: [u8; 4]);
     fn serial_byte(&mut self, b: u8);

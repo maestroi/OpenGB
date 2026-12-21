@@ -203,9 +203,9 @@ def main():
     if not Path(rom).is_file():
         print("t6-kitty: FAIL — ROM not found: %s" % rom)
         sys.exit(1)
-    subprocess.run(["cargo", "build", "-q", "--release", "-p", "gb-cli"],
+    subprocess.run(["cargo", "build", "-q", "--release", "-p", "opengb"],
                    cwd=ROOT, check=True)
-    binp = str(ROOT / "target" / "release" / "gb-cli")
+    binp = str(ROOT / "target" / "release" / "opengb")
     git_dir = subprocess.run(["git", "rev-parse", "--git-dir"], cwd=ROOT,
                              capture_output=True).stdout.decode().strip()
     evid = Path(git_dir if os.path.isabs(git_dir) else ROOT / git_dir) / "openloop-evidence"
