@@ -54,6 +54,7 @@ exists (see PLAN.md). The two below run today and can fail:
   $0F/$10/$13 ROMs exiting 0 with no panic; seen red before the change
   (5 failures: bare `MBC3`, `Unsupported(16)` for $10, `Unsupported(18)`
   for $12) and green after (5 passed)
+- **mbc3-banking** (M3b): `cargo test -q -p gb-core --test mbc3` — synthetic 2 MiB ROM / 32 KiB RAM MBC3 cart via the Mmu API: 7-bit ROM bank (0→1, $FF→$7F), RAM enable gating, independent RAM banks, RTC $08–$0C visible only after a $00→$01 latch ($01-alone and $01→$00 do not latch, RAM/Timer enable required), $0D maps nothing, and latched values unchanged after `tick(1_000_000)`; seen red before the change (4 failures: RTC reads returned 0, $0D returned 0) and green after (8 passed)
 - **mbc1-ram-bank** (M2): `cargo test -q -p gb-core --test mbc1_ram_bank` — synthetic
   MBC1 carts (Mmu API): on the 64 KiB ROM / 8 KiB RAM header of Mooneye's
   `ram_64kb.gb`, mode 1 + secondary register $03 must not move $A000 (upper bits

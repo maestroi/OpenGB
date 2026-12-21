@@ -9,3 +9,4 @@
 - [[MBC5 Names]] — $0147 $19–$1E names (MBC5, +RAM, +RAM+BATTERY, +RUMBLE variants), type_name(), M3a MBC3 naming deferred
 - [[MBC3 Names]] — $0147 $0F–$13 names (acceptance-m3, TIMER dropped), kind_of range, headless no-panic
 - [[MBC1 Banking]] — secondary register gated by physical ROM/RAM size, mode 0/1, ram_64kb 8 KiB single-bank RAM
+- [[MBC3 Banking]] — 7-bit ROM bank 0→1, RAM/Timer enable gates RTC, $4000–$5FFF RAM $00–$07 / RTC $08–$0C, $00→$01 latch, never ticks

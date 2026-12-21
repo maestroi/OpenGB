@@ -40,13 +40,20 @@ pub struct Mmu {
     serial_out: Vec<u8>, // link-cable bytes sent since the last take
     // Cartridge mapper. ROM ONLY ignores writes. MBC1 (Pan Docs "MBC1"):
     // 5-bit ROM bank ($2000–$3FFF, 0→1), 2-bit upper register, banking mode,
-    // RAM gate. MBC3/MBC5: 7- or 9-bit ROM bank (0→1), RAM bank, RAM gate.
+    // RAM gate. MBC3 (Pan Docs "MBC3"): 7-bit ROM bank (0→1), RAM bank
+    // $00–$07 or RTC register $08–$0C, RAM/Timer gate, $00→$01 latch.
+    // The RTC never ticks: writes land in `rtc`, reads see `rtc_latched`
+    // (copied on the latch sequence) — registers hold what was written.
+    // MBC5: 9-bit ROM bank, RAM bank, RAM gate.
     kind: crate::cartridge::CartKind,
     rom_bank: u16,
     rom_bank_hi: u8,
     ram_bank: u8,
     mode1: bool,
     ram_on: bool,
+    rtc: [u8; 5],         // $08–$0C as written, never ticking
+    rtc_latched: [u8; 5], // copy taken by the $00→$01 latch; reads see this
+    latch_armed: bool,    // last $6000–$7FFF write was $00
     ram: Vec<u8>,
     log_mode: bool, // M7a: LY ($FF44) reads $90 (GOAL "Gameboy Doctor")
 }
@@ -80,6 +87,9 @@ impl Mmu {
             ram_bank: 0,
             mode1: false,
             ram_on: false,
+            rtc: [0; 5],
+            rtc_latched: [0; 5],
+            latch_armed: false,
             ram: vec![0xFF; cart.sizes().1 as usize],
             log_mode: false,
         }
@@ -156,19 +166,38 @@ impl Mmu {
         raw % banks
     }
 
+    /// Index into `rtc`/`rtc_latched` when $4000–$5FFF has selected an
+    /// MBC3 clock register ($08–$0C); `None` for RAM-bank selections and
+    /// for selections above $0C (Pan Docs "MBC3" lists only $00–$0C).
+    fn mbc3_rtc_index(&self) -> Option<usize> {
+        if self.kind == crate::cartridge::CartKind::Mbc3 && (0x08..=0x0C).contains(&self.ram_bank) {
+            Some((self.ram_bank - 0x08) as usize)
+        } else {
+            None
+        }
+    }
+
     fn read_ram(&self, addr: u16) -> u8 {
-        if !self.ram_on || self.ram.is_empty() {
+        if !self.ram_on {
+            return OPEN_BUS;
+        }
+        // MBC3 $08–$0C: the latched clock register (RAM/Timer enable
+        // gates the RTC too, as for RAM). Never ticking.
+        if let Some(i) = self.mbc3_rtc_index() {
+            return self.rtc_latched[i];
+        }
+        if self.ram.is_empty() {
             return OPEN_BUS;
         }
         let bank = match self.kind {
             crate::cartridge::CartKind::Mbc1 => self.mbc1_ram_bank(),
-            crate::cartridge::CartKind::Mbc3 | crate::cartridge::CartKind::Mbc5 => {
-                // MBC3 values $08–$0C select RTC registers, not RAM banks.
-                if self.kind == crate::cartridge::CartKind::Mbc3 && self.ram_bank >= 0x08 {
-                    return 0;
+            crate::cartridge::CartKind::Mbc3 => {
+                if self.ram_bank > 0x07 {
+                    return OPEN_BUS; // $0D–$FF: neither RAM bank nor RTC
                 }
                 self.ram_bank as usize
             }
+            crate::cartridge::CartKind::Mbc5 => self.ram_bank as usize,
             _ => 0,
         };
         let off = bank * 0x2000 + (addr - 0xA000) as usize;
@@ -176,17 +205,25 @@ impl Mmu {
     }
 
     fn write_ram(&mut self, addr: u16, v: u8) {
-        if !self.ram_on || self.ram.is_empty() {
+        if !self.ram_on {
+            return;
+        }
+        if let Some(i) = self.mbc3_rtc_index() {
+            self.rtc[i] = v; // held, not ticking; visible only once latched
+            return;
+        }
+        if self.ram.is_empty() {
             return;
         }
         let bank = match self.kind {
             crate::cartridge::CartKind::Mbc1 => self.mbc1_ram_bank(),
-            crate::cartridge::CartKind::Mbc3 | crate::cartridge::CartKind::Mbc5 => {
-                if self.kind == crate::cartridge::CartKind::Mbc3 && self.ram_bank >= 0x08 {
-                    return;
+            crate::cartridge::CartKind::Mbc3 => {
+                if self.ram_bank > 0x07 {
+                    return; // $0D–$FF: neither RAM bank nor RTC
                 }
                 self.ram_bank as usize
             }
+            crate::cartridge::CartKind::Mbc5 => self.ram_bank as usize,
             _ => 0,
         };
         let off = bank * 0x2000 + (addr - 0xA000) as usize;
@@ -208,7 +245,18 @@ impl Mmu {
                 0x0000..=0x1FFF => self.ram_on = (v & 0x0F) == 0x0A,
                 0x2000..=0x3FFF => self.rom_bank = u16::from(v & 0x7F),
                 0x4000..=0x5FFF => self.ram_bank = v,
-                _ => {} // RTC latch; clock registers stay at 0
+                _ => {
+                    // Latch: $00 then $01 copies the (never ticking)
+                    // clock registers into the latched copy reads see.
+                    if v == 0x00 {
+                        self.latch_armed = true;
+                    } else if v == 0x01 {
+                        if self.latch_armed {
+                            self.rtc_latched = self.rtc;
+                        }
+                        self.latch_armed = false;
+                    }
+                }
             },
             crate::cartridge::CartKind::Mbc5 => match addr {
                 0x0000..=0x1FFF => self.ram_on = (v & 0x0F) == 0x0A,
