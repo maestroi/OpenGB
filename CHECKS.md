@@ -39,6 +39,13 @@ exists (see PLAN.md). The two below run today and can fail:
   must print one line and exit 1, never panic; seen red on the pre-M2 binary
   ("unknown flag --info", 3 failures) and on a deliberately wrong type name
   "ROM-ONLY" (2 failures))
+- **info-mbc5** (M2a): `cargo test -q -p opengb --test info_mbc5` — real binary
+  `--info` on synthetic headers patched into roms/dmg-acid2.gb (checksum
+  recomputed) asserting the full five-line output for every MBC5 $0147 code
+  $19/$1A/$1B/$1C/$1D/$1E against Pan Docs names (MBC5, MBC5+RAM,
+  MBC5+RAM+BATTERY, MBC5+RUMBLE, MBC5+RUMBLE+RAM, MBC5+RUMBLE+RAM+BATTERY);
+  seen red before the change (6 failures: bare `MBC5` for $19–$1B,
+  `Unsupported(28/29/30)` for $1C–$1E) and green after (6 passed)
 
 - **ppu-reference** (M3b): `cargo test -p opengb --test ppu_reference` — runs the real
   binary 600 frames on roms/dmg-acid2.gb and compares the screenshot to

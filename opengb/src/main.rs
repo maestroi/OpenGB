@@ -8,7 +8,7 @@
 
 use std::{env, fs, process};
 
-use gb_core::cartridge::{CartKind, Cartridge};
+use gb_core::cartridge::Cartridge;
 use gb_core::cpu::CpuState;
 use gb_core::gb::{Gb, Observer, CYCLES_PER_FRAME};
 use opengb::term;
@@ -21,12 +21,7 @@ fn die(msg: &str) -> ! {
 /// M2 `--info` (GOAL.md): title ($0134–$0143, colour flag excluded), type by
 /// name, ROM/RAM sizes, header-checksum validity — one line per field.
 fn print_info(cart: &Cartridge) {
-    let kind = match cart.kind() {
-        CartKind::RomOnly => "ROM ONLY",
-        CartKind::Mbc1 => "MBC1",
-        CartKind::Mbc3 => "MBC3",
-        CartKind::Mbc5 => "MBC5",
-    };
+    let kind = cart.type_name();
     let (rom_bytes, ram_bytes) = cart.sizes();
     println!("title: {}", cart.title());
     println!("type: {kind}");

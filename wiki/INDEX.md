@@ -6,3 +6,4 @@
 - [[Acceptance Checks]] — acceptance-m1..m10.sh, fetch-mooneye/run-mooneye helpers, Mooneye Fibonacci protocol, mem_timing pass text, MBC3 synthetic ROMs, M7/M8 play legs
 - [[Terminal Layout]] — integer scale s in {1,2,4,8}, darkest-block resample, 100x40 80x36, Libbet fade f51, STAT mode timing
 - [[Dmg Acid2]] — static single reference image, LYC handler loop $021C–$02DF, no second scene; "animate" check premise false
+- [[MBC5 Names]] — $0147 $19–$1E names (MBC5, +RAM, +RAM+BATTERY, +RUMBLE variants), type_name(), M3a MBC3 naming deferred
