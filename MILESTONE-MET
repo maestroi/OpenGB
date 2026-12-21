@@ -1,0 +1,5 @@
+M1a check:
+$ cargo build --release -p opengb && ./target/release/opengb --version | grep -q '^opengb ' && ./target/release/opengb --headless --frames 3 --screenshot /tmp/opencode/m1a.png roms/dmg-acid2.gb && python3 -c "from PIL import Image; assert Image.open('/tmp/opencode/m1a.png').size == (160, 144)"
+(exit 0; --version prints `opengb 0.1.0`; screenshot Pillow-asserted (160, 144))
+$ ./verify.sh
+verify.sh: all checks passed.
