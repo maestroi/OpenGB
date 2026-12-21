@@ -46,6 +46,14 @@ exists (see PLAN.md). The two below run today and can fail:
   MBC5+RAM+BATTERY, MBC5+RUMBLE, MBC5+RUMBLE+RAM, MBC5+RUMBLE+RAM+BATTERY);
   seen red before the change (6 failures: bare `MBC5` for $19–$1B,
   `Unsupported(28/29/30)` for $1C–$1E) and green after (6 passed)
+- **info-mbc3** (M3a): `cargo test -q -p opengb --test info_mbc3` — real binary
+  `--info` on synthetic headers patched into roms/dmg-acid2.gb (checksum
+  recomputed) asserting the full five-line output for MBC3 $0147 codes
+  $0F/$13 `MBC3+RAM+BATTERY`, $10/$12 `MBC3+RAM`, $11 `MBC3` (acceptance-m3
+  names, TIMER wording dropped), plus a `--headless --frames 60` run of
+  $0F/$10/$13 ROMs exiting 0 with no panic; seen red before the change
+  (5 failures: bare `MBC3`, `Unsupported(16)` for $10, `Unsupported(18)`
+  for $12) and green after (5 passed)
 - **mbc1-ram-bank** (M2): `cargo test -q -p gb-core --test mbc1_ram_bank` — synthetic
   MBC1 carts (Mmu API): on the 64 KiB ROM / 8 KiB RAM header of Mooneye's
   `ram_64kb.gb`, mode 1 + secondary register $03 must not move $A000 (upper bits

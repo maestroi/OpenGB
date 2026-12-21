@@ -49,7 +49,7 @@ fn kind_of(b: u8) -> Option<CartKind> {
     Some(match b {
         0x00 => CartKind::RomOnly,
         0x01..=0x03 => CartKind::Mbc1,
-        0x0F | 0x11 | 0x13 => CartKind::Mbc3,
+        0x0F..=0x13 => CartKind::Mbc3,
         0x19..=0x1E => CartKind::Mbc5,
         _ => return None,
     })
@@ -137,10 +137,15 @@ impl Cartridge {
     }
 
     /// Full cartridge-type name (Pan Docs "The Cartridge Header", $0147).
-    /// MBC5 codes carry RAM / battery / rumble suffixes; other kinds
-    /// report the bare kind name.
+    /// MBC5 codes carry RAM / battery / rumble suffixes; MBC3 codes
+    /// $0F/$10/$13 name the battery/RAM variants this project supports
+    /// (acceptance-m3: $0F and $13 are `MBC3+RAM+BATTERY`, $10 is
+    /// `MBC3+RAM`); other kinds report the bare kind name.
     pub fn type_name(&self) -> &'static str {
         match self.type_byte {
+            0x0F | 0x13 => "MBC3+RAM+BATTERY",
+            0x10 | 0x12 => "MBC3+RAM",
+            0x11 => "MBC3",
             0x19 => "MBC5",
             0x1A => "MBC5+RAM",
             0x1B => "MBC5+RAM+BATTERY",

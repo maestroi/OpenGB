@@ -10,7 +10,7 @@ pub struct Cartridge;
 impl Cartridge {
     pub fn load(bytes: &[u8]) -> Result<Cartridge, CartridgeError>;
     pub fn title(&self) -> &str;  pub fn kind(&self) -> CartKind; // RomOnly|Mbc1|Mbc3|Mbc5
-    pub fn type_name(&self) -> &'static str; // M2a: full $0147 name; MBC5 RAM/battery/rumble suffixes, bare kind name otherwise
+    pub fn type_name(&self) -> &'static str; // M2a/M3a: full $0147 name; MBC5 RAM/battery/rumble suffixes, MBC3 $0F/$13 MBC3+RAM+BATTERY and $10/$12 MBC3+RAM, bare kind name otherwise
     pub fn sizes(&self) -> (u32, u32);  pub fn checksum_ok(&self) -> bool;
 }
 pub struct CpuState; // A F B C D E H L SP PC + IME

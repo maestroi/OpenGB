@@ -7,4 +7,5 @@
 - [[Terminal Layout]] — integer scale s in {1,2,4,8}, darkest-block resample, 100x40 80x36, Libbet fade f51, STAT mode timing
 - [[Dmg Acid2]] — static single reference image, LYC handler loop $021C–$02DF, no second scene; "animate" check premise false
 - [[MBC5 Names]] — $0147 $19–$1E names (MBC5, +RAM, +RAM+BATTERY, +RUMBLE variants), type_name(), M3a MBC3 naming deferred
+- [[MBC3 Names]] — $0147 $0F–$13 names (acceptance-m3, TIMER dropped), kind_of range, headless no-panic
 - [[MBC1 Banking]] — secondary register gated by physical ROM/RAM size, mode 0/1, ram_64kb 8 KiB single-bank RAM
