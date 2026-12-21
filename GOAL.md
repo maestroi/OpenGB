@@ -1,47 +1,45 @@
 # Goal
-`gb-cli`, a Game Boy (DMG, the original grey model) emulator written from scratch, that a person plays in their terminal over SSH: they point it at a `.gb` ROM and play it with the keyboard, in four shades of grey.
+OpenGB (command `opengb`, called `gb-cli` in the last goal), the terminal Game Boy (DMG) emulator, now runs more real games: the MBC3 and MBC5 cartridge types, battery saves that survive quitting, and the CPU, timer and DMA timing that games rely on, played in the terminal over SSH as before.
 
 ## How a person uses it
-- `gb-cli ~/roms/libbet.gb` (any file name, any folder) starts the game. The 160×144 screen is drawn with half-block characters (two Game Boy rows per terminal row), so it needs a terminal of at least 160 columns by 73 rows; a smaller terminal gives a one-line message naming the size it needs, not a broken picture. A status line under the screen shows the cartridge title and the keys.
-- Keys: arrow keys = Control Pad, `X` = A, `Z` = B, `Enter` = Start, `Backspace` = Select. Buttons pressed together (A + a direction) work as on the real console.
-- The game runs at the Game Boy's own speed (about 59.7 frames a second).
-- `Esc` or `q` quits and leaves the terminal as it was.
-- `gb-cli --info ROM` prints the cartridge header and exits 0: title, cartridge type (by name, e.g. `MBC1`), ROM and RAM size, and whether the header checksum is valid.
-- A missing file, a file too small to be a cartridge, or a cartridge type `gb-cli` does not support gives a one-line error and exit code 1, never a panic.
-- Headless, for checks: `gb-cli --headless --frames N --screenshot out.png ROM` runs N frames without a terminal and saves the screen; `--serial` prints every byte the game sends to the serial port (link cable) to stdout; `--log FILE` writes one Gameboy Doctor line per executed instruction (format below).
+- The command is now `opengb` (binary, README, release asset and `--info`/error messages); `gb-cli` is not kept as a second name. Everything else from the last goal still works the same: `opengb ROM` plays it in the terminal as the last goal left it (real pixels through the terminal's graphics support, kitty, iTerm or sixel, at a whole-number scale that fits the window; half-block characters only where the terminal supports none of them), arrows = Control Pad, `X` = A, `Z` = B, `Enter` = Start, `Backspace` = Select, `Esc` or `q` quits and leaves the terminal as it was; `--info`, `--headless --frames N --screenshot`, `--serial` and `--log` unchanged.
+- `opengb ~/roms/tobu.gb` on a cartridge with a battery (type names ending in `+BATTERY`): the game's saved data (high scores, unlocked levels) is written to `tobu.sav` next to the ROM when the person quits, and loaded from it the next time they start that ROM. A missing `.sav` file means a fresh cartridge; a `.sav` of the wrong size gives a one-line warning and a fresh cartridge, never a panic. In `--headless` mode the `.sav` is written when the run ends too, so a check can play, quit and restart.
+- `p` pauses and resumes the game; while paused the status line says `PAUSED` and the picture stays on screen. The status line under the screen lists every key (including `p`).
+- The game runs at the Game Boy's own speed (about 59.7 frames a second) without drifting: one minute of play is one minute of game time, also when the terminal is slow to draw (drop drawn frames, never slow the game down).
+- A cartridge type `opengb` still does not support gives the same one-line error and exit code 1 as before, naming the type.
 
 ## Success looks like
-1. **CPU**: `gb-cli --headless --serial` on Blargg's `cpu_instrs.gb` prints each test's number and `ok` and ends by reporting that all tests passed (its exact last line: look it up by running it); each of the 11 individual ROMs prints `Passed` (Gameboy Doctor's README). With `--log`, the log of every individual ROM matches Gameboy Doctor's (`gameboy-doctor LOG cpu_instrs N` reports no difference).
-2. **Timing**: Blargg's `instr_timing.gb` reports that it passed, over serial (exact text: look it up by running it).
-3. **Graphics**: `gb-cli --headless --frames N --screenshot acid.png dmg-acid2.gb`, once the test has drawn its final picture, gives a picture identical, pixel for pixel, to dmg-acid2's `reference-dmg.png` (shades `#000000`/`#555555`/`#AAAAAA`/`#FFFFFF`, as the test says), and the same picture shows in the terminal.
-4. **A real game**: *Libbet and the Magic Floor* starts, its screens look like the picture in REFERENCES.md, and a person can play a floor with the keyboard: roll with the arrows, jump with `X` + an arrow.
-5. `gb-cli --info` on the three ROMs above prints `DMG-ACID2` / `ROM ONLY`, `CPU_INSTRS` / `MBC1`, `LIBBET` / `ROM ONLY`, all with valid checksums.
+1. **Cartridges**: Mooneye's MBC1 tests (every ROM in `emulator-only/mbc1/` except `multicart_rom_8Mb`) and MBC5 tests (every ROM in `emulator-only/mbc5/`) pass, headless; `opengb --info` prints `MBC3`, `MBC5`, `MBC5+RAM+BATTERY` etc. by name for those types.
+2. **Timing**: Blargg's `mem_timing.gb` reports that all its tests passed over serial (exact text: look it up by running it), and these Mooneye acceptance tests pass, headless: all of `acceptance/timer/`, `acceptance/oam_dma/basic`, `reg_read`, `sources-GS`, `acceptance/interrupts/ie_push`, and `acceptance/` `if_ie_registers`, `intr_timing`, `ei_sequence`, `ei_timing`, `di_timing-GS`, `halt_ime0_ei`, `halt_ime1_timing`, `rapid_di_ei`, `div_timing`, `boot_regs-dmgABC`. Everything the last goal passed (cpu_instrs, instr_timing, Gameboy Doctor, dmg-acid2) still passes.
+3. **Tobu Tobu Girl** (MBC1+RAM+BATTERY): starts, its title and play screens look like its screenshot in REFERENCES.md, and a person can play a level with the keyboard; a high score set in one run is still shown after quitting and starting it again (the `.sav` file).
+4. **Renegade Rush** (MBC5+RAM+BATTERY): starts, its title screen looks like `screenshots/title.png` in REFERENCES.md, and a person can start a game and play it with the keyboard; what it saves survives a restart the same way.
+5. `p` pauses and resumes both games; the status line shows `PAUSED`.
 
 ## Facts about the target
-- **Hardware** (Pan Docs, "Specifications"): CPU clock 4.194304 MHz; screen 160×144; 59.73 frames a second; cycles per frame and per line: look up in Pan Docs, "Rendering".
-- **No boot ROM**: the console's boot ROM is Nintendo's and is not used. Emulation starts at the state the boot ROM leaves (Pan Docs, "Power Up Sequence", DMG): A=$01, F=$B0, B=$00, C=$13, D=$00, E=$D8, H=$01, L=$4D, SP=$FFFE, PC=$0100; hardware registers as listed there for DMG (for example LCDC=$91, STAT=$85, BGP=$FC, DIV=$AB, IF=$E1, IE=$00).
-- **Buttons** (Pan Docs, "Joypad Input"): 8 buttons, Start, Select, B, A and Down, Up, Left, Right, read through register $FF00; a pressed button reads as bit 0.
-- **Cartridges** (Pan Docs, "The Cartridge Header"): title at $0134–$0143 in upper-case ASCII padded with $00 (newer cartridges use $0143 as the colour flag, so the title is then $0134–$0142); cartridge type at $0147: $00 ROM ONLY, $01–$03 MBC1 (with RAM / battery), $0F, $11, $13 MBC3 (timer / RAM / battery variants), $19–$1B MBC5 (full list: look up in the header page); header checksum at $014D over $0134–$014C (`x = x - byte - 1` per byte). Supported here: ROM ONLY and MBC1; MBC3 and MBC5 if time allows. The colour flag ($80 on libbet.gb and cpu_instrs.gb) means "colour-enhanced, also runs on the DMG": run it as a DMG.
-- **Blargg's tests** (gb-test-roms readmes): results go to the screen and to the serial port too: each character is written to SB ($FF01) and then $81 to SC ($FF02). `cpu_instrs.gb` (MBC1) runs all 11 tests; the individual ones are in `cpu_instrs/individual/`. `instr_timing` needs the timer (TIMA, TMA, TAC).
-- **Gameboy Doctor** (its README, MIT): one line per executed instruction, before it runs: `A:00 F:11 B:22 C:33 D:44 E:55 H:66 L:77 SP:8888 PC:9999 PCMEM:AA,BB,CC,DD` (PCMEM = the 4 bytes at PC). Its logs assume LY ($FF44) always reads $90: in `--log` mode only, LY reads $90. Supports the individual `cpu_instrs` ROMs only. Run: `gameboy-doctor LOGFILE cpu_instrs 3`.
-- **dmg-acid2** (its README, MIT): a line-based renderer is enough. It uses the LY=LYC STAT interrupt; LCDC bits 0–6 (background, objects, 8×16 objects, both tile maps, $8000/$8800 tile addressing with signed indexes, window); the window's own line counter; at most 10 objects per line; between objects, the one with the lower X wins, on equal X the earlier one in OAM; OAM bit 7 = behind background, bits 5/6 = flips; in 8×16 mode bit 0 of the tile index is ignored.
-- **Libbet and the Magic Floor** (Damian Yerrick, v0.08, zlib; its README): "Control Pad: Roll", "A + Control Pad: Jump". The floor tiles have four shades; leave 90 percent of the possible tracks and roll to the exit to win. A+B+Select+Start during play resets (v0.04 release notes). How it starts (title, instructions, the tutorial floor "Closet"): look it up by playing it and in its release notes.
+- **MBC5** (Pan Docs, "MBC5"): up to 8 MB ROM in 16 KB banks, the 9-bit ROM bank number written in two parts ($2000–$2FFF low 8 bits, $3000–$3FFF bit 8); bank 0 *can* be mapped at $4000–$7FFF (unlike MBC1); RAM enable at $0000–$1FFF ($0A enables); RAM bank number at $4000–$5FFF ($00–$0F); RAM of 8, 32 or 128 KB at $A000–$BFFF; writing 0 to the ROM bank number really selects bank 0.
+- **MBC3** (Pan Docs, "MBC3"): 7-bit ROM bank number at $2000–$3FFF (writing 0 selects 1); RAM enable at $0000–$1FFF; $4000–$5FFF selects RAM bank $00–$07, or $08–$0C to map a clock register at $A000–$BFFF; writing $00 then $01 to $6000–$7FFF latches the clock. The clock (RTC) itself is a non-goal: the clock registers hold what was written to them and never tick; ROM banks and battery RAM work.
+- **Battery RAM**: the cartridge's RAM ($A000–$BFFF) is what the battery keeps; its size comes from header byte $0149 (Pan Docs, "The Cartridge Header": $02 = 8 KB, $03 = 32 KB (4 banks), $04 = 128 KB, $05 = 64 KB). Battery types: $03 MBC1+RAM+BATTERY, $0F/$10/$13 MBC3 with battery, $1B and $1E MBC5 with battery.
+- **Blargg's `mem_timing`** (its readme): checks on which cycle of an instruction the memory read or write happens: "For instructions which either read or write, but not both, the CPU makes the access on the last cycle. For instructions which read, modify, then write back, the CPU reads on the next-to-last cycle, and writes on the last cycle." It needs correct instruction timing and the timer (TAC, TIMA, TMA). It reports over serial (SB/SC) like `cpu_instrs`, test by test then a summary; the three single tests are in `mem_timing/individual/`. Use `mem_timing/`, not `mem_timing-2/` (that one reports on screen and at $A000 only).
+- **Mooneye test suite** (its README, MIT): a passing test writes the Fibonacci numbers 3/5/8/13/21/34 to registers B/C/D/E/H/L, executes `LD B, B` (opcode $40) and sends the same six bytes over the serial port; a failing test writes $42 to all six registers and sends $42 six times. So `--serial` on a passing test prints bytes 3, 5, 8, 13, 21, 34. Tests ending `-GS` or with `dmgABC` in the name are meant to pass on the DMG; the prebuilt ROMs come in one zip (REFERENCES.md).
+- **OAM DMA** (Pan Docs, "OAM DMA Transfer"): writing $XX ($00–$DF) to $FF46 copies $XX00–$XX9F into OAM ($FE00–$FE9F); the copy takes 160 M-cycles; which memory the CPU can reach during the copy: look up in that page.
+- **Timer** (Pan Docs, "Timer and Divider Registers" and "Timer Obscure Behaviour"): DIV, TIMA, TMA, TAC at $FF04–$FF07; the obscure behaviour (DIV writes, TAC changes, the TIMA reload delay) is what `acceptance/timer/` tests: look it up there.
+- **Tobu Tobu Girl** (Tangram Games, 2017; code MIT, graphics, text and music CC BY 4.0; its README): "An arcade platformer for the Game Boy." Cartridge `TOBU`, MBC1+RAM+BATTERY, 256 KB ROM, runs on the DMG. In its source (`game.c`): Left/Right move, a dash button plus a direction dashes that way (8 directions). Which Game Boy button dashes and what the title menu offers: look it up by playing it and in `game.c` / its itch.io page.
+- **Renegade Rush** (quinnp, 2021, gbcompo21 shortlist; code MIT, it credits third-party asset packs, see its README): cartridge `RENEGADERUSH`, MBC5+RAM+BATTERY, 64 KB ROM, DMG only. What it is and its controls: look them up by playing it and on its Homebrew Hub / itch.io pages.
 
 ## Conventions
-- Keyboard layout (chosen for this project): arrows = Control Pad, `X` = A, `Z` = B, `Enter` = Start, `Backspace` = Select.
-- Grey shades `#FFFFFF`, `#AAAAAA`, `#555555`, `#000000` for colours 0–3 (lightest to darkest), as dmg-acid2 uses.
-- Addresses and bytes in hex as `$FF44` / `$90` (Pan Docs style).
+- Save files: `<ROM name without extension>.sav` in the ROM's folder, the raw cartridge RAM, byte for byte (the same layout other emulators use, so a `.sav` can move between them).
+- Keyboard layout unchanged from the last goal; `p` = pause.
+- Addresses and bytes in hex as `$FF46` / `$0A` (Pan Docs style).
 
 ## Done means
-- CI on push and pull request: build, tests, clippy, fmt, plus outcomes 1–3 and 5 headless (test ROMs downloaded in CI from their REFERENCES.md URLs).
-- A release: pushing a `v*` tag builds the linux x86_64 binary and publishes a GitHub Release with the CHANGELOG section as notes; the tag matches the Cargo.toml version.
-- README: install, how to play (the keys), `--info`, the headless options, and which cartridge types work.
+- CI also runs outcomes 1 and 2 headless (Mooneye zip and Blargg ROMs downloaded in CI from their REFERENCES.md URLs).
+- A new release (minor version bump) on a `v*` tag, CHANGELOG section listing MBC3/MBC5, battery saves, pause and the timing tests.
+- README titled OpenGB, using `opengb` throughout: the supported cartridge types (and that the MBC3 clock is not emulated), where `.sav` files go, the pause key.
 
 ## Non-goals
-Sound (a later goal), Game Boy Color and Super Game Boy features, the boot ROM, save files for battery RAM, the link cable beyond printing serial output, a debugger, a desktop window.
+Pixel-accurate drawing (a pixel FIFO, mid-scanline changes; `mealybug-tearoom`, Mooneye `acceptance/ppu/`), the MBC3 real-time clock, sound (a later goal), Game Boy Color and Super Game Boy features, the boot ROM, Mooneye tests not listed above, save states, the link cable beyond printing serial output, a debugger, a desktop window.
 
 ## Constraints
-- Rust, a cargo workspace: `gb-core` (no I/O) + `gb-cli`. No unsafe. No emulation crates; a PNG crate is fine for screenshots.
-- Written from scratch for this repo.
-- ROMs: only freely licensed ones in `roms/`, with provenance in `roms/LICENSES.md`: `dmg-acid2.gb` (MIT) and `libbet.gb` (zlib), downloaded from their REFERENCES.md URLs. Blargg's test ROMs state no licence: download them at test time into a git-ignored folder, never commit them.
-- Never commit build output or binaries other than those ROMs.
+- Unchanged from the last goal: Rust workspace `gb-core` (no I/O) + the CLI crate (renamed to `opengb`), no unsafe, no emulation crates, written from scratch.
+- ROMs: `tobu.gb` (MIT + CC BY 4.0, credit Tangram Games in `roms/LICENSES.md`) may be committed in `roms/`. Renegade Rush (third-party assets), the Mooneye zip and Blargg's ROMs are downloaded at test time into a git-ignored folder from their REFERENCES.md URLs, never committed.
+- Never commit `.sav` files or build output.
