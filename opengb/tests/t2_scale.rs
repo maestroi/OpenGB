@@ -5,7 +5,7 @@
 //! it in true VT order (SGR before glyph, \x1b[H homes), rebuilds the scaled
 //! picture (80x36 cells -> 80x72 GB pixels, half-block rule) and compares it,
 //! exactly, against a headless --screenshot of the same frame count resampled
-//! to 80x72 by averaging each source block and rounding to the nearest shade.
+//! to 80x72 by the darkest shade of each source block.
 //! The headless path is the reference, never our own capture.
 //!
 //! Red on the pre-T2 binary: it prints "terminal too small: needs 160x73, got
@@ -176,8 +176,8 @@ fn blank(img: &[u8]) -> bool {
     img.chunks(3).all(|c| c == &img[0..3])
 }
 
-/// The 80x40 scale rule: average the source block, unless at least 34% of it
-/// is dark, in which case keep the darkest shade so text strokes stay dark.
+/// The 80x40 scale rule (integer scale s=2): every output pixel is the
+/// darkest shade of its 2x2 source block.
 fn downscale_2x2(px: &[u8]) -> Vec<u8> {
     let (pw, ph) = (PIC_COLS, PIC_ROWS);
     let mut out = vec![0u8; pw * ph * 3];
@@ -187,31 +187,17 @@ fn downscale_2x2(px: &[u8]) -> Vec<u8> {
         for x in 0..pw {
             let x0 = x * 160 / pw;
             let x1 = (((x + 1) * 160).div_ceil(pw).max(x0 + 1)).min(160);
-            let mut sum = 0u32;
-            let mut n = 0u32;
-            let mut dark = 0u32;
             let mut max_shade = 0u8;
             for yy in y0..y1 {
                 for xx in x0..x1 {
-                    let shade = shade_of((
+                    max_shade = max_shade.max(shade_of((
                         px[(yy * 160 + xx) * 3],
                         px[(yy * 160 + xx) * 3 + 1],
                         px[(yy * 160 + xx) * 3 + 2],
-                    ));
-                    sum += shade as u32;
-                    n += 1;
-                    if shade >= 2 {
-                        dark += 1;
-                    }
-                    max_shade = max_shade.max(shade);
+                    )));
                 }
             }
-            let shade = if dark * 100 >= n * 34 {
-                max_shade as usize
-            } else {
-                ((sum + n / 2) / n) as usize
-            };
-            let c = SHADES[shade];
+            let c = SHADES[max_shade as usize];
             out[(y * pw + x) * 3..][..3].copy_from_slice(&[c.0, c.1, c.2]);
         }
     }
@@ -441,7 +427,7 @@ fn small_terminal_draws_a_scaled_picture_of_the_headless_frame() {
         }
     }
     let report = format!(
-        "frames={frames}\n80x72 image vs headless block-average screenshot: diff {n_diff} px\nfirst divergent pixel: {}",
+        "frames={frames}\n80x72 image vs headless darkest-block screenshot: diff {n_diff} px\nfirst divergent pixel: {}",
         match first {
             Some((y, x, o, r)) => format!("row {y} col {x}: terminal #{:02X}{:02X}{:02X} vs headless #{:02X}{:02X}{:02X}", o.0, o.1, o.2, r.0, r.1, r.2),
             None => "none".to_string(),

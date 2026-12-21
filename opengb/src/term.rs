@@ -1,12 +1,11 @@
 //! term.rs — the terminal frontend (M4 + T2 + T3): raw mode, the picture drawn
-//! with half-block characters (two Game Boy rows per terminal row), scaled to
-//! fill the window while keeping the Game Boy's shape, centred (1:1 at
-//! ≥160×73 — T2's goal change replaces the old one-line "needs 160×73"
-//! refusal). A short window used to drop to a half-size darkest-block
-//! picture, which turned title text into blobs; the picture now uses the
-//! rows the window has. Each output pixel averages its source block, and a
-//! block that is mostly dark keeps its darkest shade so title strokes stay
-//! readable.
+//! with half-block characters (two Game Boy rows per terminal row) at a
+//! whole-number scale that fits the window, centred (1:1 at ≥160×73 — T2's
+//! goal change replaces the old one-line "needs 160×73" refusal; T2's reopen
+//! uses integer scales s ∈ {1,2,4,8}, each dividing 160 and 72 evenly, so
+//! every output block is the same size). Each output pixel is the darkest
+//! shade of its source block, so a block is lit iff any of its pixels is lit
+//! and title strokes stay dark instead of washing out.
 //! A status line with the cartridge title and the keys, and the key map
 //! (arrows = Control Pad, X = A, Z = B, Enter = Start, Backspace = Select;
 //! Esc or q quits). GOAL.md "How a person uses it", as rewritten by TICKETS T2.
@@ -21,7 +20,7 @@
 //! white — so the lit/unlit picture survives a colour-stripped capture (that
 //! is exactly how `openloop look` decodes terminal captures); the fg/bg
 //! truecolors carry the four greys for the eye. When scaled, each output
-//! pixel averages its source block, unless the block is mostly dark.
+//! pixel is the darkest shade of its source block.
 
 use std::fmt::Write as _;
 use std::io::{self, Stdout, Write};
@@ -39,46 +38,55 @@ use gb_core::mmu::{BTN_A, BTN_B, BTN_DOWN, BTN_LEFT, BTN_RIGHT, BTN_SELECT, BTN_
 use crate::graphics;
 pub use crate::graphics::SHADES;
 
-/// Window-fit layout: the largest 160×72 picture that fits the window
-/// (cols × rows-1), keeping that shape. 1:1 at ≥160×73; the picture is
-/// centred horizontally; the status line takes one row below it. A short
-/// window uses the rows it has, so the picture stays as large as the
-/// terminal allows.
+/// Integer-scale layout (T2 reopen): the largest picture that fits at a
+/// whole-number scale — s ∈ {1,2,4,8}, each dividing 160 and 72 evenly, so
+/// every output block is the same size. 1:1 at ≥160×73; the picture is
+/// centred horizontally; the status line takes one row below it. A window
+/// too small for even s=8 (under 20×10) keeps the clamped fractional fit, so
+/// even a 1×2 terminal draws.
 pub struct Layout {
     pub pic_cols: usize, // picture width in GB pixels (= terminal cells)
     pub pic_rows: usize, // picture height in terminal rows (2 GB rows each)
     pub off_x: usize,    // leading margin cells
 }
 
-/// The layout for a cols×rows terminal: 1:1 when 160×72 fits, otherwise the
-/// largest 160:72 picture that fits cols × (rows-1), centred. None only when
+/// The layout for a cols×rows terminal: the smallest s ∈ {1,2,4,8} whose
+/// 160/s × 72/s picture fits (cols × rows-1), centred. None only when
 /// nothing drawable remains (no column or no picture row + status row).
 pub fn layout(cols: u16, rows: u16) -> Option<Layout> {
     if cols < 1 || rows < 2 {
         return None;
     }
     let (cols, avail) = (cols as u64, rows as u64 - 1);
-    let (pic_cols, pic_rows) = if cols >= 160 && avail >= 72 {
-        (160, 72)
-    } else if cols * 72 <= avail * 160 {
-        (cols, (cols * 72 / 160).max(1))
+    for s in [1u64, 2, 4, 8] {
+        let (pc, pr) = (160 / s, 72 / s);
+        if pc <= cols && pr <= avail {
+            return Some(Layout {
+                pic_cols: pc as usize,
+                pic_rows: pr as usize,
+                off_x: ((cols - pc) / 2) as usize,
+            });
+        }
+    }
+    // No even scale fits: clamp the fractional fit so the picture still draws.
+    let (num, den) = if cols * 72 <= avail * 160 {
+        (cols, 160u64)
     } else {
-        ((avail * 160 / 72).max(1).min(cols), avail)
+        (avail, 72u64)
     };
+    let pic_cols = (160 * num / den).max(1) as usize;
+    let pic_rows = (72 * num / den).max(1) as usize;
     Some(Layout {
-        pic_cols: pic_cols as usize,
-        pic_rows: pic_rows as usize,
-        off_x: ((cols - pic_cols) / 2) as usize,
+        pic_cols,
+        pic_rows,
+        off_x: ((cols - pic_cols as u64) / 2) as usize,
     })
 }
 
 /// The 160×144 framebuffer resampled to pic_cols × 2·pic_rows: every output
-/// pixel is the average shade of its source block, rounded to the nearest
-/// shade, unless at least 34% of the block is dark (shade 2 or 3): then the
-/// pixel is the darkest shade in the block, so a text stroke stays dark
-/// instead of washing out to grey. At 1:1 each block is one pixel, so the
-/// mapping is the identity. A centre sample drops one-pixel text strokes;
-/// taking the darkest pixel of every block fills those strokes into blobs.
+/// pixel is the darkest (max shade index) of its source block — lit/unlit is
+/// preserved (a block is lit iff any of its pixels is lit) and the shade
+/// shown is the darkest present. At 1:1 the mapping is the identity.
 fn scale(frame: &[u8], l: &Layout) -> Vec<u8> {
     let pw = l.pic_cols;
     let ph = 2 * l.pic_rows;
@@ -89,26 +97,13 @@ fn scale(frame: &[u8], l: &Layout) -> Vec<u8> {
         for x in 0..pw {
             let x0 = x * 160 / pw;
             let x1 = (((x + 1) * 160).div_ceil(pw).max(x0 + 1)).min(160);
-            let mut sum = 0u32;
-            let mut n = 0u32;
-            let mut dark = 0u32;
-            let mut max_shade = 0u8;
+            let mut m = 0u8;
             for yy in y0..y1 {
                 for xx in x0..x1 {
-                    let shade = frame[yy * 160 + xx] & 3;
-                    sum += shade as u32;
-                    n += 1;
-                    if shade >= 2 {
-                        dark += 1;
-                    }
-                    max_shade = max_shade.max(shade);
+                    m = m.max(frame[yy * 160 + xx] & 3);
                 }
             }
-            out[y * pw + x] = if dark * 100 >= n * 34 {
-                max_shade
-            } else {
-                ((sum + n / 2) / n) as u8
-            };
+            out[y * pw + x] = m;
         }
     }
     out

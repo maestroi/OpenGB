@@ -1,8 +1,8 @@
 //! Window-fit fallback at the reporter's sizes (250x110, 180x80, 100x40):
 //! every window shows the largest 160×72 half-block picture that fits,
-//! centred, sampled by block average from a headless --screenshot of the
+//! centred, sampled by darkest block from a headless --screenshot of the
 //! same frame count. 250x110 and 180x80 stay 1:1. 100x40 fills the short
-//! window instead of dropping to an 80×36 darkest-block picture. Exact RGB,
+//! window at the s=2 scale (80×36). Exact RGB,
 //! no unpainted cells inside the picture, and a readable status row. The
 //! headless run is the reference, never our own capture.
 
@@ -20,25 +20,31 @@ fn shade_of(rgb: Rgb) -> u8 {
     SHADES.iter().position(|s| *s == rgb).unwrap_or(0) as u8
 }
 
-/// The window-fit rule under test (what term.rs layout must implement):
-/// 1:1 when 160×72 fits, otherwise the largest 160:72 picture in
-/// cols × (rows-1). Returns (pic_cols, pic_rows, off_x) — pic_rows are
-/// terminal rows (two GB rows each), off_x the centring margin.
+/// The integer-scale rule under test (what term.rs layout must implement):
+/// the smallest s in {1,2,4,8} whose 160/s x 72/s picture fits
+/// cols x (rows-1), centred; under 20x10 the clamped fractional fit.
+/// Returns (pic_cols, pic_rows, off_x) — pic_rows are terminal rows
+/// (two GB rows each), off_x the centring margin.
 fn fit_layout(cols: usize, rows: usize) -> (usize, usize, usize) {
     let avail = rows - 1;
-    let (pw, pr) = if cols >= 160 && avail >= 72 {
-        (160, 72)
-    } else if cols * 72 <= avail * 160 {
-        (cols, (cols * 72 / 160).max(1))
+    for s in [1usize, 2, 4, 8] {
+        let (pw, pr) = (160 / s, 72 / s);
+        if pw <= cols && pr <= avail {
+            return (pw, pr, (cols - pw) / 2);
+        }
+    }
+    let (num, den) = if cols * 72 <= avail * 160 {
+        (cols, 160usize)
     } else {
-        ((avail * 160 / 72).max(1).min(cols), avail)
+        (avail, 72usize)
     };
+    let pw = (160 * num / den).max(1);
+    let pr = (72 * num / den).max(1);
     (pw, pr, (cols - pw) / 2)
 }
 
-/// Block resample of a 160×144 RGB frame to pw × ph: average the source
-/// block, unless at least 34% of it is dark, in which case keep the darkest
-/// shade. 160×144 is the identity.
+/// Block resample of a 160×144 RGB frame to pw × ph: the darkest shade
+/// of the source block. 160×144 is the identity.
 fn downscale_near(px: &[u8], pw: usize, ph: usize) -> Vec<u8> {
     let mut out = vec![0u8; pw * ph * 3];
     for y in 0..ph {
@@ -47,27 +53,14 @@ fn downscale_near(px: &[u8], pw: usize, ph: usize) -> Vec<u8> {
         for x in 0..pw {
             let x0 = x * 160 / pw;
             let x1 = (((x + 1) * 160).div_ceil(pw).max(x0 + 1)).min(160);
-            let mut sum = 0u32;
-            let mut n = 0u32;
-            let mut dark = 0u32;
             let mut max_shade = 0u8;
             for yy in y0..y1 {
                 for xx in x0..x1 {
                     let i = (yy * 160 + xx) * 3;
-                    let shade = shade_of((px[i], px[i + 1], px[i + 2]));
-                    sum += shade as u32;
-                    n += 1;
-                    if shade >= 2 {
-                        dark += 1;
-                    }
-                    max_shade = max_shade.max(shade);
+                    max_shade = max_shade.max(shade_of((px[i], px[i + 1], px[i + 2])));
                 }
             }
-            let shade = if dark * 100 >= n * 34 {
-                max_shade as usize
-            } else {
-                ((sum + n / 2) / n) as usize
-            };
+            let shade = max_shade as usize;
             let c = SHADES[shade];
             out[(y * pw + x) * 3..][..3].copy_from_slice(&[c.0, c.1, c.2]);
         }
@@ -317,7 +310,7 @@ impl Drop for Guard {
 
 /// Drive the real binary on a raw cols×rows pty, settle the copyright screen,
 /// and compare the rebuilt picture region exactly against the headless
-/// reference of the same frame count, block-average resampled to the
+/// reference of the same frame count, darkest-block resampled to the
 /// window-fit picture.
 fn run_size(cols: usize, rows: usize) {
     let bin = env!("CARGO_BIN_EXE_opengb");
@@ -403,8 +396,8 @@ fn run_size(cols: usize, rows: usize) {
     let frames = screen.homes;
     assert!(frames > 0, "{tag}: no frame redraws (\\x1b[H) seen");
 
-    // The headless reference of the same frame count, block-average
-    // resampled to the window-fit picture — never our own capture.
+    // The headless reference of the same frame count, darkest-block
+    // resampled to the integer-scale picture — never our own capture.
     let full_path = evid.join(format!("t2_sizes.{tag}.full.png"));
     let st = Command::new(bin)
         .args([
