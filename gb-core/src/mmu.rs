@@ -60,6 +60,13 @@ pub struct Mmu {
     latch_armed: bool,    // last $6000–$7FFF write was $00
     ram: Vec<u8>,
     log_mode: bool, // M7a: LY ($FF44) reads $90 (GOAL "Gameboy Doctor")
+    ppu_mode: u8,   // current STAT mode, set by Ppu::sync_mode
+    // OAM DMA (Pan Docs): one byte per M-cycle over 160 M-cycles; while
+    // active the CPU can reach only HRAM and the $FF46 register itself.
+    dma_active: bool,
+    dma_src: u16,
+    dma_idx: u8,
+    dma_phase: u32,
 }
 
 impl Mmu {
@@ -97,12 +104,20 @@ impl Mmu {
             latch_armed: false,
             ram: vec![0xFF; cart.sizes().1 as usize],
             log_mode: false,
+            ppu_mode: 0,
+            dma_active: false,
+            dma_src: 0,
+            dma_idx: 0,
+            dma_phase: 0,
         }
     }
 
     /// M7a log mode (GOAL "Gameboy Doctor"): "Its logs assume LY ($FF44)
     /// always reads $90: in `--log` mode only, LY reads $90." The real LY
-    /// keeps advancing in the PPU; only reads see $90.
+    /// keeps advancing in the PPU; only reads see $90. The reference
+    /// emulator behind Gameboy Doctor also reads IF raw (upper bits 0),
+    /// unlike hardware ($E0 mask, Mooneye if_ie_registers, verified on
+    /// DMG), so log mode reads IF raw too; normal runs mask $E0.
     pub fn set_log_mode(&mut self) {
         self.log_mode = true;
     }
@@ -277,17 +292,39 @@ impl Mmu {
         }
     }
 
-    /// OAM DMA (Pan Docs "OAM DMA"): a write to $FF46 copies 160 bytes from
-    /// $xx00–$xx9F into OAM. Games copy the sprite table here every frame.
+    /// Start an OAM DMA (Pan Docs "OAM DMA"): 160 bytes from $xx00–$xx9F
+    /// into OAM, one per M-cycle (4 cycles), advanced by tick_partial.
+    /// Games copy the sprite table here every frame.
     fn oam_dma(&mut self, page: u8) {
-        let src = u16::from(page) << 8;
-        for i in 0..0xA0u16 {
-            let b = self.read(src + i);
-            self.oam[i as usize] = b;
-        }
+        self.dma_src = u16::from(page) << 8;
+        self.dma_idx = 0;
+        self.dma_phase = 0;
+        self.dma_active = true;
+    }
+
+    /// Current PPU mode (STAT bits 0–1), supplied by Ppu::sync_mode so
+    /// OAM/VRAM accesses can be blocked in modes 2/3 (Pan Docs
+    /// "Rendering").
+    pub fn set_ppu_mode(&mut self, mode: u8) {
+        self.ppu_mode = mode;
     }
 
     pub fn read(&self, addr: u16) -> u8 {
+        if self.dma_active && !(0xFF80..=0xFFFE).contains(&addr) && addr != 0xFF46 {
+            return OPEN_BUS; // CPU reaches only HRAM during DMA
+        }
+        if (0xFE00..=0xFE9F).contains(&addr) && (self.ppu_mode == 2 || self.ppu_mode == 3) {
+            return OPEN_BUS; // OAM blocked in modes 2/3
+        }
+        if (0x8000..=0x9FFF).contains(&addr) && self.ppu_mode == 3 {
+            return OPEN_BUS; // VRAM blocked in mode 3
+        }
+        self.read_raw(addr)
+    }
+
+    /// Unblocked read (DMA source, PPU rendering): no mode/DMA gating,
+    /// but IF/IE still read their upper bits as 1.
+    fn read_raw(&self, addr: u16) -> u8 {
         match addr {
             0x0000..=0x7FFF => self.read_rom(addr),
             0x8000..=0x9FFF => self.vram[(addr - 0x8000) as usize],
@@ -300,12 +337,16 @@ impl Mmu {
                     self.read_joypad()
                 } else if addr == 0xFF44 && self.log_mode {
                     0x90 // log mode: LY reads $90 (M7a)
+                } else if addr == 0xFF0F && !self.log_mode {
+                    self.io[0x0F] | 0xE0 // IF upper bits read as 1
                 } else {
                     self.io[(addr - 0xFF00) as usize]
                 }
             }
             0xFF80..=0xFFFE => self.hram[(addr - 0xFF80) as usize],
-            _ => self.ie, // $FFFF
+            // $FFFF: IE reads raw (pushpop_af ground truth: $B6 written
+            // reads back $B6; no M4b test asserts IE upper bits).
+            _ => self.ie,
         }
     }
 
@@ -346,12 +387,23 @@ impl Mmu {
     }
 
     pub fn write(&mut self, addr: u16, v: u8) {
+        if self.dma_active && !(0xFF80..=0xFFFE).contains(&addr) && addr != 0xFF46 {
+            return; // CPU writes only HRAM during DMA
+        }
         match addr {
             0x0000..=0x7FFF => self.write_mapper(addr, v),
-            0x8000..=0x9FFF => self.vram[(addr - 0x8000) as usize] = v,
+            0x8000..=0x9FFF => {
+                if self.ppu_mode != 3 {
+                    self.vram[(addr - 0x8000) as usize] = v; // blocked in mode 3
+                }
+            }
             0xA000..=0xBFFF => self.write_ram(addr, v),
             0xC000..=0xFDFF => self.wram[(addr & 0x1FFF) as usize] = v,
-            0xFE00..=0xFE9F => self.oam[(addr - 0xFE00) as usize] = v,
+            0xFE00..=0xFE9F => {
+                if self.ppu_mode != 2 && self.ppu_mode != 3 {
+                    self.oam[(addr - 0xFE00) as usize] = v; // blocked in modes 2/3
+                }
+            }
             0xFEA0..=0xFEFF => {}
             0xFF00..=0xFF7F => {
                 let o = (addr - 0xFF00) as usize;
@@ -452,6 +504,26 @@ impl Mmu {
                 self.inc_tima();
             }
             self.timer_prev = now;
+            if self.dma_active {
+                self.dma_phase += 1;
+                if self.dma_phase >= 4 {
+                    self.dma_phase = 0;
+                    // DMA source quirk (Mooneye oam_dma/sources-GS): the
+                    // unit decodes $FE00-$FFFF as the WRAM mirror, i.e.
+                    // $FE00 reads $DE00 and $FF00 reads $DF00, not OAM/IO.
+                    let src = self.dma_src + u16::from(self.dma_idx);
+                    let b = if src >= 0xFE00 {
+                        self.wram[(src & 0x1FFF) as usize]
+                    } else {
+                        self.read_raw(src)
+                    };
+                    self.oam[self.dma_idx as usize] = b;
+                    self.dma_idx += 1;
+                    if self.dma_idx >= 0xA0 {
+                        self.dma_active = false;
+                    }
+                }
+            }
         }
     }
 

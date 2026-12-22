@@ -10,7 +10,7 @@ use std::io::Write;
 use gb_core::cartridge::Cartridge;
 use gb_core::cpu::CpuState;
 use gb_core::mmu::Mmu;
-use gb_core::ppu::{Ppu, CYCLES_PER_LINE};
+use gb_core::ppu::Ppu;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -43,19 +43,15 @@ fn main() {
     let mut executed: u64 = 0;
     'frames: for _ in 0..frames {
         let mut left: u32 = gb_core::gb::CYCLES_PER_FRAME;
+        ppu.sync_mode(&mut mmu);
+        let mut skip_log = false; // the reference never logs an ISR's first instruction
+        // Per-step interleave, mirroring gb.rs: one CPU step (service /
+        // halt tick / instruction), timer ticked by what it used, then
+        // the PPU advanced by the same amount. The reference logs the
+        // line for the about-to-execute PC, then checks interrupts — an
+        // interrupted instruction still gets its line; no lines while halted.
         while left > 0 {
-            let chunk = (CYCLES_PER_LINE - ppu.line_cycles()).min(left);
-            ppu.step(&mut mmu, chunk);
-            mmu.io_set(0x44, 0x90); // log mode: LY reads $90
-            // DIV/TIMA tick per instruction inside the run_cpu mirror below
-            // (mirrors gb.rs: an increment may not precede the CPU cycles
-            // that caused it).
-            // run_cpu, traced (mirrors gb.rs; the reference logs the line for
-            // the about-to-execute PC, then checks interrupts — an interrupted
-            // instruction still gets its line; no lines while halted)
-            let mut l = chunk;
-            let mut skip_log = false; // the reference never logs an ISR's first instruction
-            while l > 0 {
+            let step_cycles: u32;
                 let was_halted = cpu.halted;
                 // The reference logs the about-to-execute PC first, then
                 // checks interrupts (an interrupted instruction still gets
@@ -78,42 +74,67 @@ fn main() {
                 if req != 0 {
                     cpu.halted = false; // halt bug: IF&IE wakes even with IME off
                     if cpu.ime {
-                        let bit = (0..5u8).find(|&i| req & (1 << i) != 0).unwrap();
-                        mmu.ack_interrupt(1 << bit);
+                        // Mirrors gb.rs service_interrupt: split push,
+                        // IE re-checked after the high-byte push.
+                        let old_sp = cpu.sp;
+                        let pc = cpu.pc;
                         cpu.ime = false;
-                        cpu.push16(&mut mmu, cpu.pc);
-                        cpu.pc = 0x40 + bit as u16 * 8;
+                        cpu.ei_delay = 0;
+                        mmu.tick(8);
+                        cpu.sp = cpu.sp.wrapping_sub(1);
+                        mmu.write(cpu.sp, (pc >> 8) as u8);
+                        let pending = mmu.io_get(0x0F) & mmu.ie_value() & 0x1F;
+                        if pending == 0 {
+                            cpu.pc = old_sp;
+                        } else {
+                            let bit = (0..5u8)
+                                .find(|&i| pending & (1 << i) != 0)
+                                .unwrap();
+                            mmu.ack_interrupt(1 << bit);
+                            cpu.sp = cpu.sp.wrapping_sub(1);
+                            mmu.write(cpu.sp, pc as u8);
+                            cpu.pc = 0x40 + bit as u16 * 8;
+                        }
                         skip_log = true;
-                        mmu.tick(20); // service consumes 20 cycles
-                        l = l.saturating_sub(20);
+                        mmu.tick(12);
+                        step_cycles = 20; // service consumes 20 cycles
+                        ppu.step(&mut mmu, step_cycles);
+                        mmu.io_set(0x44, 0x90); // log mode: LY reads $90
+                        left = left.saturating_sub(step_cycles);
                         continue;
                     }
                     if was_halted {
                         // woke with IME off: re-loop so the next instruction
                         // is logged before it runs
                         mmu.tick(4); // the timer keeps ticking while halted
-                        l = l.saturating_sub(4);
+                        ppu.step(&mut mmu, 4);
+                        mmu.io_set(0x44, 0x90);
+                        left = left.saturating_sub(4);
                         continue;
                     }
                 }
                 if cpu.halted {
                     mmu.tick(4); // the timer keeps ticking while halted
-                    l = l.saturating_sub(4);
+                    ppu.step(&mut mmu, 4);
+                    mmu.io_set(0x44, 0x90);
+                    left = left.saturating_sub(4);
                     continue;
                 }
                 let t = cpu.exec_one(&mut mmu);
                 mmu.tick(t); // DIV/TIMA advance exactly what this instruction used
-                if cpu.ei_pending {
-                    cpu.ime = true;
-                    cpu.ei_pending = false;
+                if cpu.ei_delay > 0 {
+                    cpu.ei_delay -= 1;
+                    if cpu.ei_delay == 0 {
+                        cpu.ime = true;
+                    }
                 }
-                l = l.saturating_sub(t.max(1));
+                ppu.step(&mut mmu, t);
+                mmu.io_set(0x44, 0x90); // log mode: LY reads $90
+                left = left.saturating_sub(t.max(1));
                 executed += 1;
                 if executed >= limit {
                     break 'frames;
                 }
-            }
-            left -= chunk;
         }
     }
 }

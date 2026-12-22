@@ -40,6 +40,10 @@ jobs:
         run: ./checks/acceptance-m2.sh
       - name: Outcome 2 — instr_timing passes over serial
         run: cargo run -q -p opengb -- --headless --serial test-roms/instr_timing/instr_timing.gb | tail -1 | grep -qx 'Passed'
+      - name: Outcome 2 — Mooneye timer/DMA/interrupt acceptance passes
+        run: |
+          ./checks/fetch-mooneye.sh
+          ./checks/run-mooneye.sh $(find test-roms/mooneye -type f \( -name 'basic.gb' -o -name 'reg_read.gb' -o -name 'sources-GS.gb' -o -name 'ie_push.gb' -o -name 'if_ie_registers.gb' -o -name 'intr_timing.gb' -o -name 'ei_sequence.gb' -o -name 'ei_timing.gb' -o -name 'di_timing-GS.gb' -o -name 'halt_ime0_ei.gb' -o -name 'halt_ime1_timing.gb' -o -name 'rapid_di_ei.gb' -o -name 'div_timing.gb' -o -name 'boot_regs-dmgABC.gb' \) | sort)
       - name: Outcome 3 — dmg-acid2 screenshot is identical to reference-dmg.png
         run: |
           cargo run -q -p opengb -- --headless --frames 600 --screenshot /tmp/ci-acid2.png roms/dmg-acid2.gb

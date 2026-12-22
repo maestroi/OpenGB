@@ -11,3 +11,4 @@
 - [[MBC1 Banking]] — secondary register gated by physical ROM/RAM size, mode 0/1, ram_64kb 8 KiB single-bank RAM
 - [[MBC3 Banking]] — 7-bit ROM bank 0→1, RAM/Timer enable gates RTC, $4000–$5FFF RAM $00–$07 / RTC $08–$0C, $00→$01 latch, never ticks
 - [[Timer]] — DIV high byte of system counter, TIMA falling-edge of TAC-selected bit 9/3/5/7, DIV/TAC write ticks, overflow reload delay, cycle-A cancel / cycle-B overwrite
+- [[DMA and Interrupts]] — EI delay one instruction (2nd EI no restart), DI cancels pending EI, split-push dispatch re-checks IE (ie_push), IF $E0 mask (log mode raw), OAM DMA 160 M-cycles, $FE/$FF sources read WRAM mirror, modes 2/3 blocking, per-step CPU/PPU phase lock (di_timing-GS)

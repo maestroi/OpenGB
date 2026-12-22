@@ -21,7 +21,9 @@ pub struct CpuState {
     pub pc: u16,
     pub ime: bool,
     pub halted: bool,
-    pub ei_pending: bool,
+    /// EI countdown: 2 just after EI, 1 after the next instruction, 0
+    /// (IME on) after that one. DI/RETI reset it (see gb.rs).
+    pub ei_delay: u8,
     /// A timer-register read (LDH A,(a8) / LD A,(C)) deferred by gb.rs
     /// by one cycle, when the timer state is right.
     pending_io_read: Option<u16>,
@@ -48,7 +50,7 @@ impl CpuState {
             pc: 0,
             ime: false,
             halted: false,
-            ei_pending: false,
+            ei_delay: 0,
             pending_io_read: None,
         }
     }
@@ -438,7 +440,7 @@ impl CpuState {
                 let v = self.pop16(m);
                 self.pc = v;
                 self.ime = true;
-                self.ei_pending = false;
+                self.ei_delay = 0;
                 16
             }
             0xC1 | 0xD1 | 0xE1 => {
@@ -607,7 +609,10 @@ impl CpuState {
                 16
             }
             0xF3 => {
+                // DI disables immediately and cancels a pending EI
+                // (Pan Docs "IME": EI followed by DI enables nothing).
                 self.ime = false;
+                self.ei_delay = 0;
                 4
             }
             0xF8 => {
@@ -624,7 +629,14 @@ impl CpuState {
                 8
             }
             0xFB => {
-                self.ei_pending = true;
+                // EI's effect is delayed one instruction: gb.rs counts
+                // down after each executed instruction (2 = EI itself,
+                // then the following one). A second EI while one is
+                // already pending does not restart the delay
+                // (Mooneye ei_sequence: dispatch after the 2nd EI).
+                if self.ei_delay == 0 {
+                    self.ei_delay = 2;
+                }
                 4
             }
             0x07 => {

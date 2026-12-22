@@ -1,4 +1,4 @@
-M4a Timer timing
-command: ./checks/run-mooneye.sh test-roms/mooneye/acceptance/timer/*.gb
-output: 13/13 PASS (div_write, rapid_toggle, tim00/01/10/11 + _div_trigger, tima_reload, tima_write_reloading, tma_write_reloading), serial bytes 3 5 8 13 21 34
-also: cargo test -q -p gb-core --test timer -> 6 passed; ./verify.sh -> "verify.sh: all checks passed."
+M4b DMA and interrupt timing — all 14 Mooneye ROMs PASS headless.
+Check: cargo build --release -p opengb && ./checks/run-mooneye.sh $(find test-roms/mooneye -type f \( -name 'basic.gb' -o -name 'reg_read.gb' -o -name 'sources-GS.gb' -o -name 'ie_push.gb' -o -name 'if_ie_registers.gb' -o -name 'intr_timing.gb' -o -name 'ei_sequence.gb' -o -name 'ei_timing.gb' -o -name 'di_timing-GS.gb' -o -name 'halt_ime0_ei.gb' -o -name 'halt_ime1_timing.gb' -o -name 'rapid_di_ei.gb' -o -name 'div_timing.gb' -o -name 'boot_regs-dmgABC.gb' \) | sort)
+Real output: PASS boot_regs-dmgABC, di_timing-GS, div_timing, ei_sequence, ei_timing, halt_ime0_ei, halt_ime1_timing, if_ie_registers, interrupts/ie_push, intr_timing, oam_dma/basic, oam_dma/reg_read, oam_dma/sources-GS, rapid_di_ei (14/14).
+./verify.sh: "verify.sh: all checks passed." (incl. log_doctor 11/11, dma_interrupts 6/6, timer 6/6).
