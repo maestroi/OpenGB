@@ -6,10 +6,11 @@
 # and its cat sprite drifts left ~1px per 4 frames; 600 frames is the logo)
 # (that reference is 160x144 in the DMG colour palette, the headless
 # screenshot is 0/85/170/255 grayscale — grey maps each colour to the
-# nearest shade, independent png.py compare); three scripted terminal
-# plays enter gameplay with identical sleeps (no direction key, Left,
-# Right) and each direction's capture differs from the control and
-# from each other; a headless run leaves a .sav whose size matches the
+# nearest shade, independent png.py compare); three deterministic
+# `--input` runs enter gameplay from the same frame (checks/tobu-move-*.input:
+# Start at 1912 and 2032, then no direction / Left 0x20 / Right 0x10 held
+# from 2200) and each direction's screenshot differs from the control
+# and from each other; a headless run leaves a .sav whose size matches the
 # header $0149 RAM-size code. roms/tobu.gb is fetched sha1-verified if absent.
 # Exits 0 exactly when M7 is met.
 set -eu
@@ -43,44 +44,37 @@ python3 checks/png.py grey "$EVID/acceptance-m7.ref.png" "$EVID/acceptance-m7.re
 python3 checks/png.py cmp "$EVID/acceptance-m7.png" "$EVID/acceptance-m7.ref-grey.png" | grep -q '^identical' \
     || { echo "m7: screenshot differs from screenshot1.bmp"; exit 1; }
 
-# Movement leg: three runs enter gameplay with identical sleeps. The
-# control presses no direction key (auto-scroll only); the other two
-# hold Left / Right after the pre capture (re-pressed every 0.2s, inside
-# the 250ms key hold, for a total 1.1s, so the direction is still held
-# at the post capture — a single tap expires and the auto-scroll
-# reconverges the screen, making Left and Right captures identical).
-# Each run uses a fresh copy of the ROM so no .sav leaks between runs.
-# The post captures must differ cross-run (Left vs control, Right vs
-# control, Left vs Right) and each direction's post must differ from
-# its own pre capture, so auto-scroll alone cannot explain either.
-move_run() {
-    name=$1; key=$2
+# Movement leg: three deterministic `--input` runs share the gameplay
+# entry (Start at frames 1912 and 2032, checks/tobu-move-control.input)
+# and diverge only at frame 2200 — no direction (auto-scroll control),
+# Left (0x20) or Right (0x10) held through frame 2260. Sleep-based
+# `openloop play` captures drift in phase, so even the control differed
+# across runs and cross-run cmp could not isolate movement; the
+# --input replay starts every run from the same frame, so Left vs
+# control, Right vs control and Left vs Right must all differ for the
+# direction itself to explain them. Each run uses a fresh ROM copy so
+# no .sav leaks between runs, and a repeated control run must be
+# identical, proving the replay (not drift) is what differs.
+move_shoot() {
+    name=$1; input=$2
     d=/tmp/opencode/m7-move/$name
     mkdir -p "$d"
     cp roms/tobu.gb "$d/tobu.gb"
     rm -f "$d/tobu.sav"
-    { printf 'sleep 32\nkey Enter\nsleep 2\nkey Enter\nsleep 2\nscreen %s/pre.txt\n' "$d"
-      i=1
-      while [ "$i" -le 5 ]; do
-          if [ -n "$key" ]; then printf 'key %s\n' "$key"; fi
-          printf 'sleep 0.2\n'
-          i=$((i + 1))
-      done
-      printf 'sleep 0.1\nscreen %s/post.txt\nkey q\nended\n' "$d"
-    } | openloop play --size 160x80 -- "$BIN" "$d/tobu.gb" >/dev/null
+    "$BIN" --headless --frames 2260 --input "checks/$input" \
+        --screenshot "$d/$name.png" "$d/tobu.gb"
 }
-move_run ctl ""
-move_run left Left
-move_run right Right
-cmp -s /tmp/opencode/m7-move/left/pre.txt /tmp/opencode/m7-move/left/post.txt \
-    && { echo "m7: Left press changed nothing on screen"; exit 1; }
-cmp -s /tmp/opencode/m7-move/right/pre.txt /tmp/opencode/m7-move/right/post.txt \
-    && { echo "m7: Right press changed nothing on screen"; exit 1; }
-cmp -s /tmp/opencode/m7-move/ctl/post.txt /tmp/opencode/m7-move/left/post.txt \
+move_shoot ctl tobu-move-control.input
+move_shoot ctl2 tobu-move-control.input
+move_shoot left tobu-move-left.input
+move_shoot right tobu-move-right.input
+python3 checks/png.py cmp /tmp/opencode/m7-move/ctl/ctl.png /tmp/opencode/m7-move/ctl2/ctl2.png | grep -q '^identical' \
+    || { echo "m7: control replay is not deterministic"; exit 1; }
+python3 checks/png.py cmp /tmp/opencode/m7-move/ctl/ctl.png /tmp/opencode/m7-move/left/left.png | grep -q '^identical' \
     && { echo "m7: Left capture matches the no-direction control"; exit 1; }
-cmp -s /tmp/opencode/m7-move/ctl/post.txt /tmp/opencode/m7-move/right/post.txt \
+python3 checks/png.py cmp /tmp/opencode/m7-move/ctl/ctl.png /tmp/opencode/m7-move/right/right.png | grep -q '^identical' \
     && { echo "m7: Right capture matches the no-direction control"; exit 1; }
-cmp -s /tmp/opencode/m7-move/left/post.txt /tmp/opencode/m7-move/right/post.txt \
+python3 checks/png.py cmp /tmp/opencode/m7-move/left/left.png /tmp/opencode/m7-move/right/right.png | grep -q '^identical' \
     && { echo "m7: Left and Right captures are identical"; exit 1; }
 echo "m7: move ok"
 
