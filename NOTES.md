@@ -720,3 +720,28 @@
 - [qa] ./verify.sh -> rc 0, "verify.sh: all checks passed." (incl. version_is_the_minor_bump_from_0_1_0) | ./target/release/opengb --version -> "opengb 0.2.0"; fresh git clone build -> "opengb 0.2.0" | ./checks/acceptance-m4.sh -> "m4: ok"; direct --headless --serial mem_timing.gb -> "01:ok 02:ok 03:ok / Passed all tests" | curl REFERENCES.md mem_timing URL -> byte-identical to test-roms/mem_timing.gb; curl Mooneye zip -> sha1 768e70e097b0f34a0fbde12bb46bcf58365696fb (matches REFERENCES.md); ./checks/acceptance-m2.sh -> "m2: ok" | Workflows parse as YAML; ci.yml runs acceptance-m2.sh + acceptance-m4.sh; README "# OpenGB", MBC3/MBC5/.sav/pause/not emulated, no gb-cli; CHANGELOG ## 0.2.0 covers MBC3/MBC5, battery, pause, timing. No v0.2.0 tag (local proof only, per DIRECTION).
 - [T7] CI once per update: `ci.yml` bare `push:` → `push: branches: [main]`, `pull_request:` kept, no step removed (1-line diff); `release.yml` untouched (`v*` tags only). Red first: PLAN YAML-assert rc=1 (`TypeError: 'NoneType' object is not subscriptable` — bare push parses to None); green after: same check rc=0. `./verify.sh` → `verify.sh: all checks passed.` rc=0.
 - [qa] git diff 7f8d2a4..HEAD: ci.yml +1 line only (`branches: [main]` under push:); release.yml untouched (v* tags only); read ci.yml lines 2-5: push branches [main] + pull_request kept, all 12 verify steps present (fetch-test-roms, verify.sh, acceptance-m2/m4, fetch-mooneye/run-mooneye incl. cpu_instrs/instr_timing/reference-dmg legs). | ./verify.sh: rc=0, "verify.sh: all checks passed." (incl. tobu_highscore_screen, tobu_move, version_bump). | Goal met: bare push (None branches) now restricted to main, no step removed, no emulator/input/timing code changed, so no TUI/CLI feature touched by this increment. ACCEPTANCE M10 CI-trigger leg met by inspection+verify; other milestones not claimed by T7. | Minor bookkeeping: wiki says "12+" steps; there are exactly 12, satisfying >=12.
+- [devops release prep 2026-12-22] Docs/manifest only, no source/test/verify.sh change, no tag, no push. Version stays 0.2.0: `git tag -l 'v*' --sort=-v:refname | head -1` = v0.1.0, so 0.2.0 is already the next minor and CHANGELOG `## 0.2.0` stands (added rename + --input/--dump-state bullets; 0.1.0 history untouched). Suggested tag for a person to push when ready: `v0.2.0` (must match Cargo.toml; release.yml enforces it). README rewritten install-first (Releases asset `opengb-linux-x86_64` + `cargo build --release`), then kitty/sixel/iTerm2 real pixels with half-block fallback, keys incl. `p`, battery `.sav` beside the ROM, `--info`/headless flags incl. `--dump-state`/`--input`/`--help`, MBC1/MBC3/MBC5 + MBC3 clock not emulated, CI on pull_request + push to main only. TRY-IT.md rewritten `opengb 0.2.0` throughout, numbered 1-17 ending with quit, every outcome from GOAL "Success looks like" with commands/outputs re-run fresh 2026-12-22 (mem_timing exact serial text, cpu_instrs markers, dmg-acid2 `identical` + shades, tobu 1916 grey `identical`, Renegade 600 down2 `identical`, Mooneye timer 13 PASS + CI named list 14 PASS, acceptance-m3 `m3: ok`, battery warning 100->8192, pause `play: 11 steps passed` with full `PAUSED` line 73, tobu move ctl/left `DIFF 1323 pixels`, Renegade ctl/left `DIFF 570 pixels`, scored menu `DIFF 188 pixels`, --log first line, --dump-state, three error cases rc 1). ARCHITECTURE.md rewritten to current code (serial 4096-cycle/external-clock timing, cpu pending accesses, MBC3/MBC5, iTerm2 picture-only status note, tests/acceptance-m1..m10). REFERENCES.md: all 25 URLs checked with curl, all 200 — none dropped. Workflows: `python3 yaml.safe_load` parses both `.github/workflows/*.yml`; actionlint not installed (`command -v actionlint` empty). CI steps run locally: fetch-test-roms `fetched and sha1-verified`, fetch-mooneye `already unpacked`, cpu_instrs `cpu_ok`, instr_timing `instr_ok`, Mooneye timer+DMA/interrupt batch 14 PASS, acceptance-m3 `m3: ok`, dmg-acid2 `identical`. Increment check rc 0: `v=0.2.0`, `^## 0.2.0` in CHANGELOG, no `gb-cli` in README/TRY-IT/ARCHITECTURE, `opengb 0.2.0` in TRY-IT, MBC5 in README.
+- [devops release prep 2026-12-22] Fresh-clone proof following the new README alone (`git clone . $(mktemp -d)`, committed docs commit 027cda0), real output pasted verbatim:
+```
+$ git clone . $(mktemp -d)
+clone dir: /tmp/tmp.xQu5HQ1RC3
+$ cargo build --release
+   Compiling crossterm v0.29.0
+   Compiling opengb v0.2.0 (/tmp/tmp.xQu5HQ1RC3/opengb)
+    Finished `release` profile [optimized] target(s) in 3.46s
+$ ./target/release/opengb --version
+opengb 0.2.0
+$ ./target/release/opengb --info roms/dmg-acid2.gb
+title: DMG-ACID2
+type: ROM ONLY
+rom: 32 KiB
+ram: 0 KiB
+checksum: ok
+$ ./target/release/opengb --headless --frames 600 --screenshot /tmp/opencode/fresh-acid.png roms/dmg-acid2.gb
+headless rc=0
+-rw-rw-r-- 1 openloop openloop 3030 Dec 22 23:48 /tmp/opencode/fresh-acid.png
+$ openloop play --size 160x80 -- ./target/release/opengb roms/libbet.gb (wait LIBBET, screen, q, ended)
+play: 5 steps passed
+play rc=0
+LIBBET arrows: d-pad X: A Z: B Enter: Start Backspace: Select Esc/q: quit p: pause
+```
