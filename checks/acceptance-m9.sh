@@ -21,7 +21,7 @@ bad() { # file — one line on stderr/stdout, exit 1, never a panic
     fi
     [ "$(printf '%s\n' "$out" | grep -c .)" -eq 1 ] \
         || { echo "m9: $1 printed more than one line: $out"; exit 1; }
-    printf '%s' "$out" | grep -qi panic && { echo "m9: panic on $1"; exit 1; }
+    if printf '%s' "$out" | grep -qi panic; then echo "m9: panic on $1"; exit 1; fi
 }
 python3 - <<'EOF'
 data = bytearray(open('roms/dmg-acid2.gb', 'rb').read())

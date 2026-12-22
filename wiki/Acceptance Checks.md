@@ -76,3 +76,5 @@ bytes are `[3, 5, 8, 13, 21, 34]`).
   `./checks/acceptance-m4.sh` still exits 1 on the current build with
   `01:01 02:01 03:01` / `Failed 3 tests.`, so the leg is red for the real
   `mem_timing` timing defect, not on Mooneye.
+
+- **verified (our build)**: `set -e` trap in functions — a trailing `grep -qi panic && { exit 1; }` as a function's last statement returns 1 on the passing (no-match) path and `set -e` exits the caller silently; `checks/acceptance-m9.sh:bad()` did this until fixed to an `if …; then …; fi` guard (2026-12-22, `./checks/acceptance-m9.sh` then rc=0 `m9: ok`). Top-level `grep && { }` guards are safe (non-final `&&`-list commands are exempt from `set -e`).
