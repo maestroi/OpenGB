@@ -68,6 +68,56 @@ fn paused_status_says_paused_and_keeps_picture() {
     );
 }
 
+fn visible_text(line: &str) -> String {
+    let mut out = String::new();
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            for c2 in chars.by_ref() {
+                if c2 == 'm' {
+                    break;
+                }
+            }
+        } else if c != '\u{a0}' {
+            out.push(c);
+        }
+    }
+    out
+}
+
+#[test]
+fn paused_status_sized_100x40_long_title() {
+    // Renegade Rush's 12-char title pushed the old double-spaced line to
+    // 103 cells, so `PAUSED` clipped to "PAU" at 100 columns (GOAL M6).
+    // The full pause state and every key must survive at 100x40.
+    let frame = vec![0u8; 160 * 144];
+    let text =
+        term::screen_text_sized_paused(&frame, "RENEGADERUSH", 100, 40, true).expect("layout");
+    let lines: Vec<String> = text.lines().map(visible_text).collect();
+    let status = lines
+        .iter()
+        .find(|l| l.contains("PAUSED") || l.contains("arrows: d-pad"))
+        .expect("status line present");
+    assert!(
+        status.contains("PAUSED"),
+        "paused status must show full PAUSED: {status:?}"
+    );
+    for key in [
+        "arrows: d-pad",
+        "X: A",
+        "Z: B",
+        "Enter: Start",
+        "Backspace: Select",
+        "quit",
+        "p: pause",
+    ] {
+        assert!(
+            status.contains(key),
+            "paused status must still list {key:?}: {status:?}"
+        );
+    }
+}
+
 #[test]
 fn paused_status_sized_160x80() {
     // The M6a check captures at 160x80 and reads line 73 (72 picture rows

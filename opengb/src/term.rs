@@ -285,12 +285,26 @@ pub fn screen_text_sized_paused(
 /// The status line (cartridge title + keys), exactly `cols` visible cells:
 /// truncated to the window width (it never wraps), no escapes in it, so
 /// chars() counts cells; trailing ASCII spaces become NBSPs (pad_row).
+/// Single spaces keep the longest title (15 chars) plus `PAUSED` inside
+/// 100 columns; if a narrower window still cannot hold both, `PAUSED`
+/// leads the line so the pause state is never clipped.
 fn status_text(title: &str, cols: u16, paused: bool) -> String {
-    let mut base = format!("{title}  arrows: d-pad  X: A  Z: B  Enter: Start  Backspace: Select  Esc/q: quit  p: pause");
-    if paused {
-        base.push_str("  PAUSED");
-    }
-    let mut status: String = base.chars().take(cols as usize).collect();
+    let base = format!(
+        "{title} arrows: d-pad X: A Z: B Enter: Start Backspace: Select Esc/q: quit p: pause"
+    );
+    let paused_fits = paused && base.chars().count() + " PAUSED".len() <= cols as usize;
+    let mut status: String = if paused && !paused_fits {
+        let mut s = String::from("PAUSED ");
+        s.push_str(&base);
+        s.chars().take(cols as usize).collect()
+    } else if paused {
+        format!("{base} PAUSED")
+            .chars()
+            .take(cols as usize)
+            .collect()
+    } else {
+        base.chars().take(cols as usize).collect()
+    };
     pad_row(&mut status);
     for _ in status.chars().count()..cols as usize {
         status.push('\u{a0}');
