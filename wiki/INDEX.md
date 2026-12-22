@@ -14,3 +14,4 @@
 - [[DMA and Interrupts]] — EI delay one instruction (2nd EI no restart), DI cancels pending EI, split-push dispatch re-checks IE (ie_push), IF $E0 mask (log mode raw), OAM DMA 160 M-cycles, $FE/$FF sources read WRAM mirror, modes 2/3 blocking, per-step CPU/PPU phase lock (di_timing-GS)
 - [[Battery Saves]] — M5 .sav beside ROM, +BATTERY $0147 codes, $0149 sizes, byte-for-byte cart_ram, wrong-size one warning + fresh, battery.rs only .sav I/O
 - [[Pause]] — M6a p pauses/resumes, Gb::step skipped while paused, status line PAUSED + p: pause, draw paused flag
+- [[Tobu Tobu Girl]] — tobu.gb sha1, TOBU MBC1+RAM+BATTERY 256 KiB, Tangram Games MIT/CC BY 4.0, M7a info_tobu

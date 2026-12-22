@@ -10,7 +10,7 @@ pub struct Cartridge;
 impl Cartridge {
     pub fn load(bytes: &[u8]) -> Result<Cartridge, CartridgeError>;
     pub fn title(&self) -> &str;  pub fn kind(&self) -> CartKind; // RomOnly|Mbc1|Mbc3|Mbc5
-    pub fn type_name(&self) -> &'static str; // M2a/M3a: full $0147 name; MBC5 RAM/battery/rumble suffixes, MBC3 $0F/$13 MBC3+RAM+BATTERY and $10/$12 MBC3+RAM, bare kind name otherwise
+    pub fn type_name(&self) -> &'static str; // M2a/M3a/M7a: full $0147 name; MBC1 $01/$02/$03 MBC1/MBC1+RAM/MBC1+RAM+BATTERY, MBC5 RAM/battery/rumble suffixes, MBC3 $0F/$13 MBC3+RAM+BATTERY and $10/$12 MBC3+RAM, bare kind name otherwise
     pub fn has_battery(&self) -> bool; // M5: $0147 codes ending +BATTERY ($03/$0F/$13/$1B/$1E)
     pub fn sizes(&self) -> (u32, u32);  pub fn checksum_ok(&self) -> bool;
 }
@@ -30,4 +30,4 @@ impl Gb {
 ```
 
 Dependencies: `opengb` → `gb-core` only; core never references CLI/terminal; inside core: `gb.rs` → {cartridge, cpu, mmu, ppu}.
-Tests/checks/data: unit tests inline in core modules (header, checksum, PPU); `./verify.sh` = build+test+clippy+fmt; `roms/` (dmg-acid2.gb, libbet.gb + LICENSES.md) committed; Blargg ROMs + reference-dmg.png downloaded at test time into a git-ignored `test-roms/` (add to .gitignore); per-item acceptance checks via openloop look/firstdiff + gameboy-doctor.
+Tests/checks/data: unit tests inline in core modules (header, checksum, PPU); `./verify.sh` = build+test+clippy+fmt; `roms/` (dmg-acid2.gb, libbet.gb, tobu.gb + LICENSES.md) committed; Blargg ROMs + reference-dmg.png downloaded at test time into a git-ignored `test-roms/` (add to .gitignore); per-item acceptance checks via openloop look/firstdiff + gameboy-doctor.

@@ -22,3 +22,14 @@ download at test time into the git-ignored `test-roms/` (see checks/fetch-test-r
 - sha1 bc173e97e0f9509051de84b33b0ce9ee3184e04e (recorded in REFERENCES.md,
   verified 2026-12-17 on download).
 - Used as: the real game (M8 MVP, terminal play).
+
+## tobu.gb
+- Upstream: https://raw.githubusercontent.com/gbdev/database/master/entries/tobutobugirl/tobu.gb,
+  Tangram Games (Simon Larsen), "Tobu Tobu Girl".
+- Licence: code MIT, graphics/text/music CC BY 4.0 —
+  https://raw.githubusercontent.com/SimonLarsen/tobutobugirl/master/README.md
+  and https://raw.githubusercontent.com/SimonLarsen/tobutobugirl/master/LICENSE
+  (copyright Tangram Games).
+- sha1 8a8f3c1f21f903ea5a7df8fc8b0a6aa5a602e150 (recorded in REFERENCES.md,
+  verified on download; re-fetched and `cmp`-identical to the committed file).
+- Used as: the real game (M7, MBC1+RAM+BATTERY, 256 KB).

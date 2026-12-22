@@ -137,12 +137,17 @@ impl Cartridge {
     }
 
     /// Full cartridge-type name (Pan Docs "The Cartridge Header", $0147).
-    /// MBC5 codes carry RAM / battery / rumble suffixes; MBC3 codes
-    /// $0F/$10/$13 name the battery/RAM variants this project supports
-    /// (acceptance-m3: $0F and $13 are `MBC3+RAM+BATTERY`, $10 is
-    /// `MBC3+RAM`); other kinds report the bare kind name.
+    /// MBC1 codes $01/$02/$03 name `MBC1` / `MBC1+RAM` /
+    /// `MBC1+RAM+BATTERY`; MBC5 codes carry RAM / battery / rumble
+    /// suffixes; MBC3 codes $0F/$10/$13 name the battery/RAM variants
+    /// this project supports (acceptance-m3: $0F and $13 are
+    /// `MBC3+RAM+BATTERY`, $10 is `MBC3+RAM`); other kinds report the
+    /// bare kind name.
     pub fn type_name(&self) -> &'static str {
         match self.type_byte {
+            0x01 => "MBC1",
+            0x02 => "MBC1+RAM",
+            0x03 => "MBC1+RAM+BATTERY",
             0x0F | 0x13 => "MBC3+RAM+BATTERY",
             0x10 | 0x12 => "MBC3+RAM",
             0x11 => "MBC3",
