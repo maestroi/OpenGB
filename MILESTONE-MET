@@ -1,5 +1,2 @@
-fix: play loop catch-up check passed:
-cargo test -q -p opengb --test pacing && grep -q 'catch_up_frames' opengb/src/term.rs && grep -q 'catch_up_frames' opengb/tests/pacing.rs && ! grep -q 'no catch-up burst' opengb/tests/pacing.rs
-10 passed; 0 failed; ITEM-CHECK-OK
-cargo test -q -p opengb --test t6_kitty: 1 passed (131 images, last picture exact vs headless f449)
-./verify.sh: all checks passed.
+cargo test -q -p gb-core --test dump_state && cargo build --release -p opengb && ./target/release/opengb --headless --frames 600 --dump-state /tmp/opencode/tobu-dump.txt roms/tobu.gb (all 11 grep -q '^key=' checks) && ./verify.sh
+dump_state: 2 passed; release build Finished; Tobu dump: pc=006B halted=false ime=false lcdc=C0 ly=07 stat=02 vram_nonzero=0 oam_nonzero=0 rom_bank=0001 rom_bank_hi=00 mode1=false; verify.sh: all checks passed.

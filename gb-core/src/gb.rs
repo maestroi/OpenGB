@@ -255,6 +255,12 @@ impl Gb {
         self.mmu.tick(12);
     }
 
+    /// M7b-2a: diagnosis snapshot for `--dump-state`, combining the CPU
+    /// state with `Mmu::debug_state`.
+    pub fn debug_state(&self) -> crate::mmu::DebugState {
+        self.mmu.debug_state(&self.cpu)
+    }
+
     /// The 160×144 framebuffer, shade indices 0–3.
     pub fn frame_buffer(&self) -> &[u8] {
         self.ppu.frame()

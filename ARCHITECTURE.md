@@ -25,6 +25,7 @@ impl Gb {
     pub fn step(&mut self, cycles: u32);  // consume cycles: CPU + PPU + timer
     pub fn load_cart_ram(&mut self, data: &[u8]) -> bool; // M5: exact $0149 size only, else RAM untouched
     pub fn cart_ram(&self) -> &[u8];  // M5: raw RAM image for the .sav file
+    pub fn debug_state(&self) -> crate::mmu::DebugState;  // M7b-2a: pc/halted/ime, LCDC/LY/STAT, VRAM/OAM non-zero counts, rom_bank/rom_bank_hi/mode1; delegates to Mmu::debug_state(&cpu), render() is key=value lines
     pub fn frame_buffer(&self) -> &[u8];  // 160*144, values 0–3
 }
 ```

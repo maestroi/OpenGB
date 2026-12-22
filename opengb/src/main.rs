@@ -4,7 +4,8 @@
 //! (no `--headless`: raw mode, half-block picture, status line, key map).
 //! `--serial` (M5a) prints the link-cable bytes in headless mode; `--log`
 //! (M7a) writes one Gameboy Doctor line per executed instruction to a file
-//! (headless), with LY reading $90 in log mode only.
+//! (headless), with LY reading $90 in log mode only; `--dump-state` (M7b-2a)
+//! writes `Mmu::debug_state` as key=value lines after the requested frames.
 
 use std::{env, fs, process};
 
@@ -118,6 +119,9 @@ fn print_help() -> ! {
          \x20 --screenshot PATH  save the final 160x144 screen as a PNG\n\
          \x20 --serial           print serial (link cable) bytes to stdout\n\
          \x20 --log FILE         write one Gameboy Doctor line per instruction\n\
+         \x20 --dump-state PATH  write a key=value state report (pc, halted,\n\
+         \x20                     ime, lcdc, ly, stat, vram/oam occupancy,\n\
+         \x20                     MBC1 bank) after the requested frames\n\
          \x20 --version          print the version and exit\n\
          \n\
          keys: arrows = Control Pad, X = A, Z = B, Enter = Start,\n\
@@ -140,6 +144,7 @@ fn main() {
                                 // tests" by 3584; GOAL's `--headless --serial`
                                 // passes no --frames). 4096 = headroom.
     let mut screenshot: Option<String> = None;
+    let mut dump_state: Option<String> = None;
     let mut rom: Option<String> = None;
     let mut i = 0;
     while i < args.len() {
@@ -176,6 +181,14 @@ fn main() {
                     args.get(i)
                         .cloned()
                         .unwrap_or_else(|| die("--log needs a path")),
+                );
+            }
+            "--dump-state" => {
+                i += 1;
+                dump_state = Some(
+                    args.get(i)
+                        .cloned()
+                        .unwrap_or_else(|| die("--dump-state needs a path")),
                 );
             }
             other if other.starts_with('-') => die(&format!("unknown flag {other}")),
@@ -231,6 +244,12 @@ fn main() {
         if let Err(e) = out.write_all(&bytes).and_then(|_| out.flush()) {
             die(&format!("serial output failed: {e}"));
         }
+    }
+    // M7b-2a: state report captured before the drop, written after the
+    // requested frames (like the screenshot).
+    let dump_report: Option<String> = dump_state.as_ref().map(|_| gb.debug_state().render());
+    if let (Some(path), Some(report)) = (&dump_state, &dump_report) {
+        fs::write(path, report).unwrap_or_else(|e| die(&format!("cannot write {path}: {e}")));
     }
     // Pixels are copied out before the drop so the log file is flushed even
     // if a later error path exits the process.

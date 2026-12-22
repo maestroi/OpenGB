@@ -69,6 +69,46 @@ pub struct Mmu {
     dma_phase: u32,
 }
 
+/// M7b-2a headless diagnosis snapshot: the fields needed to classify a
+/// stuck/blank run (CPU halted, LCD off, VRAM/OAM never populated, MBC1
+/// bank switch) without a debugger. Pure report — no behaviour change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DebugState {
+    pub pc: u16,
+    pub halted: bool,
+    pub ime: bool,
+    pub lcdc: u8,
+    pub ly: u8,
+    pub stat: u8,
+    pub vram_nonzero: usize,
+    pub oam_nonzero: usize,
+    pub rom_bank: u16,
+    pub rom_bank_hi: u8,
+    pub mode1: bool,
+}
+
+impl DebugState {
+    /// One `key=value` per line, in PLAN M7b-2a order; hex for register
+    /// and bank values, `true`/`false` for flags, decimal for counts.
+    pub fn render(&self) -> String {
+        format!(
+            "pc={:04X}\nhalted={}\nime={}\nlcdc={:02X}\nly={:02X}\nstat={:02X}\n\
+             vram_nonzero={}\noam_nonzero={}\nrom_bank={:04X}\nrom_bank_hi={:02X}\nmode1={}\n",
+            self.pc,
+            self.halted,
+            self.ime,
+            self.lcdc,
+            self.ly,
+            self.stat,
+            self.vram_nonzero,
+            self.oam_nonzero,
+            self.rom_bank,
+            self.rom_bank_hi,
+            self.mode1
+        )
+    }
+}
+
 impl Mmu {
     /// Post-boot DMG state per GOAL.md "Facts": LCDC=$91, STAT=$85, BGP=$FC,
     /// DIV=$AB, IF=$E1, IE=$00; everything else zero.
@@ -139,6 +179,26 @@ impl Mmu {
     /// DMG), so log mode reads IF raw too; normal runs mask $E0.
     pub fn set_log_mode(&mut self) {
         self.log_mode = true;
+    }
+
+    /// M7b-2a: snapshot for `--dump-state`. CPU fields come from `cpu`;
+    /// LCDC/LY/STAT go through the existing `io_get` accessor (the raw
+    /// LY, not the $90 log-mode read `read(0xFF44)` would return), and
+    /// VRAM/OAM occupancy counts non-zero bytes in the backing arrays.
+    pub fn debug_state(&self, cpu: &crate::cpu::CpuState) -> DebugState {
+        DebugState {
+            pc: cpu.pc,
+            halted: cpu.halted,
+            ime: cpu.ime,
+            lcdc: self.io_get(0x40),
+            ly: self.io_get(0x44),
+            stat: self.io_get(0x41),
+            vram_nonzero: self.vram.iter().filter(|&&b| b != 0).count(),
+            oam_nonzero: self.oam.iter().filter(|&&b| b != 0).count(),
+            rom_bank: self.rom_bank,
+            rom_bank_hi: self.rom_bank_hi,
+            mode1: self.mode1,
+        }
     }
 
     /// Banked ROM read. $0000–$3FFF is bank 0 except MBC1 mode 1, where the
