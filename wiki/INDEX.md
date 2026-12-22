@@ -13,3 +13,4 @@
 - [[Timer]] — DIV high byte of system counter, TIMA falling-edge of TAC-selected bit 9/3/5/7, DIV/TAC write ticks, overflow reload delay, cycle-A cancel / cycle-B overwrite
 - [[DMA and Interrupts]] — EI delay one instruction (2nd EI no restart), DI cancels pending EI, split-push dispatch re-checks IE (ie_push), IF $E0 mask (log mode raw), OAM DMA 160 M-cycles, $FE/$FF sources read WRAM mirror, modes 2/3 blocking, per-step CPU/PPU phase lock (di_timing-GS)
 - [[Battery Saves]] — M5 .sav beside ROM, +BATTERY $0147 codes, $0149 sizes, byte-for-byte cart_ram, wrong-size one warning + fresh, battery.rs only .sav I/O
+- [[Pause]] — M6a p pauses/resumes, Gb::step skipped while paused, status line PAUSED + p: pause, draw paused flag

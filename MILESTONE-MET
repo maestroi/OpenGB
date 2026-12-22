@@ -1,5 +1,3 @@
-M5 Battery saves survive restart
-- ./checks/acceptance-m5.sh -> m5: ok (rc 0)
-  (Renegade Rush 8192-byte .sav, $03 32768-byte .sav, wrong-size one warning + rewrite, non-battery no .sav)
-- cargo test -q -p gb-core --test battery_ram -p opengb --test battery_sav -> 3 + 3 passed
-- ./verify.sh -> verify.sh: all checks passed. (rc 0)
+M6a pause check passed:
+cargo build --release -p opengb && printf 'wait LIBBET\nsleep 2\nscreen /tmp/opencode/m6a.before.txt\nkey p\nsleep 1\nscreen /tmp/opencode/m6a.paused.txt\nkey p\nsleep 1\nscreen /tmp/opencode/m6a.resumed.txt\nkey q\nended\n' | openloop play --size 160x80 -- ./target/release/opengb roms/libbet.gb
+play: 11 steps passed; grep -q PAUSED m6a.paused.txt ok; sed -n 73p before | grep -qi pause ok; head -72 cmp -s before/paused identical; cargo test -p opengb --test pause: 3 passed; ./verify.sh: all checks passed.

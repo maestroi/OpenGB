@@ -7,8 +7,9 @@
 //! shade of its source block, so a block is lit iff any of its pixels is lit
 //! and title strokes stay dark instead of washing out.
 //! A status line with the cartridge title and the keys, and the key map
-//! (arrows = Control Pad, X = A, Z = B, Enter = Start, Backspace = Select;
-//! Esc or q quits). GOAL.md "How a person uses it", as rewritten by TICKETS T2.
+//! (arrows = Control Pad, X = A, Z = B, Enter = Start, Backspace = Select,
+//! p pauses/resumes — the status line says `PAUSED` and the picture is
+//! held; Esc or q quits). GOAL.md "How a person uses it", as rewritten by TICKETS T2.
 //!
 //! T3: when the terminal answers a real-pixel protocol's documented probe
 //! (graphics.rs: kitty APC G first, then sixel's DA1 level-4 answer, then
@@ -176,6 +177,18 @@ pub fn half_block_chars(frame: &[u8]) -> Vec<char> {
 /// chars — escape sequences are not cells (counting them left rows short, so
 /// their tails kept the previous frame's content: T1's smeared text).
 pub fn screen_text_sized(frame: &[u8], title: &str, cols: u16, rows: u16) -> Option<String> {
+    screen_text_sized_paused(frame, title, cols, rows, false)
+}
+
+/// As `screen_text_sized`, but the status line says `PAUSED` while
+/// `paused` — the picture rows are identical either way (M6a).
+pub fn screen_text_sized_paused(
+    frame: &[u8],
+    title: &str,
+    cols: u16,
+    rows: u16,
+    paused: bool,
+) -> Option<String> {
     let l = layout(cols, rows)?;
     let scaled = scale(frame, &l);
     let pw = l.pic_cols;
@@ -234,7 +247,7 @@ pub fn screen_text_sized(frame: &[u8], title: &str, cols: u16, rows: u16) -> Opt
     let _ = write!(s, "\x1b[38;2;0;0;0m\x1b[48;2;255;255;255m");
     // The status holds exactly `cols` visible cells: truncated to the window
     // width (it never wraps), no escapes in it, so chars() counts cells.
-    s.push_str(&status_text(title, cols));
+    s.push_str(&status_text(title, cols, paused));
     // A wide, short window can leave rows under the status. Paint them white
     // so the terminal's own background does not show through as a black band.
     let painted = l.pic_rows + 1;
@@ -253,12 +266,12 @@ pub fn screen_text_sized(frame: &[u8], title: &str, cols: u16, rows: u16) -> Opt
 /// The status line (cartridge title + keys), exactly `cols` visible cells:
 /// truncated to the window width (it never wraps), no escapes in it, so
 /// chars() counts cells; trailing ASCII spaces become NBSPs (pad_row).
-fn status_text(title: &str, cols: u16) -> String {
-    let mut status: String =
-        format!("{title}  arrows: d-pad  X: A  Z: B  Enter: Start  Backspace: Select  Esc/q: quit")
-            .chars()
-            .take(cols as usize)
-            .collect();
+fn status_text(title: &str, cols: u16, paused: bool) -> String {
+    let mut base = format!("{title}  arrows: d-pad  X: A  Z: B  Enter: Start  Backspace: Select  Esc/q: quit  p: pause");
+    if paused {
+        base.push_str("  PAUSED");
+    }
+    let mut status: String = base.chars().take(cols as usize).collect();
     pad_row(&mut status);
     for _ in status.chars().count()..cols as usize {
         status.push('\u{a0}');
@@ -268,7 +281,12 @@ fn status_text(title: &str, cols: u16) -> String {
 
 /// The 1:1 frame (GOAL.md's 160×73 layout — what ≥160×73 terminals get).
 pub fn screen_text(frame: &[u8], title: &str) -> String {
-    screen_text_sized(frame, title, W as u16, (PICTURE_ROWS + 1) as u16)
+    screen_text_paused(frame, title, false)
+}
+
+/// As `screen_text`, with the status line saying `PAUSED` while paused.
+pub fn screen_text_paused(frame: &[u8], title: &str, paused: bool) -> String {
+    screen_text_sized_paused(frame, title, W as u16, (PICTURE_ROWS + 1) as u16, paused)
         .expect("160x73 always has a layout")
 }
 
@@ -352,7 +370,7 @@ impl Drop for Restore {
 /// `.sav` on quit — on every exit path, including a draw error.
 fn play_loop(
     cart: &Cartridge,
-    draw: impl FnMut(&[u8]) -> io::Result<bool>,
+    draw: impl FnMut(&[u8], bool) -> io::Result<bool>,
     save: Option<battery::LoadedSave>,
 ) -> io::Result<()> {
     let mut gb = Gb::new(cart);
@@ -366,7 +384,10 @@ fn play_loop(
     result
 }
 
-fn play_loop_inner(gb: &mut Gb, mut draw: impl FnMut(&[u8]) -> io::Result<bool>) -> io::Result<()> {
+fn play_loop_inner(
+    gb: &mut Gb,
+    mut draw: impl FnMut(&[u8], bool) -> io::Result<bool>,
+) -> io::Result<()> {
     let frame_dur = Duration::from_secs_f64(CYCLES_PER_FRAME as f64 / 4_194_304.0);
     let mut next = Instant::now() + frame_dur;
     let mut buttons: u8 = 0;
@@ -375,6 +396,7 @@ fn play_loop_inner(gb: &mut Gb, mut draw: impl FnMut(&[u8]) -> io::Result<bool>)
     // slow redraw can outlast HOLD before the next frame is stepped, so
     // expiry also waits for MIN_HOLD_FRAMES samples (hold_expired).
     let mut seen = [0u32; 8];
+    let mut paused = false;
     loop {
         while event::poll(Duration::ZERO)? {
             if let Event::Key(k) = event::read()? {
@@ -382,6 +404,15 @@ fn play_loop_inner(gb: &mut Gb, mut draw: impl FnMut(&[u8]) -> io::Result<bool>)
                     KeyCode::Char('q') | KeyCode::Esc if k.kind == KeyEventKind::Press => {
                         return Ok(());
                     }
+                    KeyCode::Char('p') | KeyCode::Char('P') if k.kind == KeyEventKind::Press => {
+                        paused = !paused;
+                        // A button held at pause must not stick into the
+                        // resumed game.
+                        buttons = 0;
+                        held = [None; 8];
+                        seen = [0; 8];
+                    }
+                    _ if paused => {}
                     KeyCode::Char('x') | KeyCode::Char('X') => {
                         set(&mut buttons, &mut held, &mut seen, BTN_A, k.kind);
                     }
@@ -400,6 +431,18 @@ fn play_loop_inner(gb: &mut Gb, mut draw: impl FnMut(&[u8]) -> io::Result<bool>)
                 }
             }
         }
+        if paused {
+            // Hold the last frame: no CPU/PPU step, so the picture on
+            // screen is exactly the one from before `p`; the draw below
+            // repaints it with the PAUSED status line.
+            if !draw(gb.frame_buffer(), true)? {
+                return Ok(());
+            }
+            let (sleep, new_next) = schedule_next(next, Instant::now(), frame_dur);
+            next = new_next;
+            std::thread::sleep(sleep);
+            continue;
+        }
         // release holds that timed out (no release event will come)
         let now = Instant::now();
         for (i, t) in held.iter().enumerate() {
@@ -412,7 +455,7 @@ fn play_loop_inner(gb: &mut Gb, mut draw: impl FnMut(&[u8]) -> io::Result<bool>)
         }
         gb.mmu_mut().set_buttons(buttons);
         gb.step(CYCLES_PER_FRAME);
-        if !draw(gb.frame_buffer())? {
+        if !draw(gb.frame_buffer(), false)? {
             return Ok(());
         }
         let (sleep, new_next) = schedule_next(next, Instant::now(), frame_dur);
@@ -438,7 +481,7 @@ fn play(
     let mut rows = rows;
     play_loop(
         cart,
-        |frame| {
+        |frame, paused| {
             if let Ok((c, r)) = terminal::size() {
                 if c >= 1 && r >= 2 && (c, r) != (cols, rows) {
                     cols = c;
@@ -446,7 +489,7 @@ fn play(
                     queue!(out, Clear(ClearType::All))?;
                 }
             }
-            match screen_text_sized(frame, &title, cols, rows) {
+            match screen_text_sized_paused(frame, &title, cols, rows, paused) {
                 Some(text) => {
                     out.write_all(text.as_bytes())?;
                     out.flush()?;
@@ -480,20 +523,18 @@ fn play_kitty(
 ) -> io::Result<()> {
     let scale = ((win.0 / 160).min(win.1 / 144)).max(1) as usize;
     let title = cart.title().to_string();
-    let status = graphics::cell_height().and_then(|ch| {
-        let picture_rows = (144 * scale).div_ceil(ch as usize);
-        (picture_rows < rows as usize).then(|| status_text(&title, cols))
-    });
+    let status_fits = graphics::cell_height()
+        .is_some_and(|ch| (144 * scale).div_ceil(ch as usize) < rows as usize);
     let mut img = 0usize;
     play_loop(
         cart,
-        |frame| {
+        |frame, paused| {
             let id = graphics::IMG_IDS[img];
             out.write_all(&graphics::apc_delete(id))?;
             out.write_all(b"\x1b[H")?;
             out.write_all(&graphics::apc_frame(frame, scale, id))?;
-            if let Some(st) = &status {
-                out.write_all(st.as_bytes())?;
+            if status_fits {
+                out.write_all(status_text(&title, cols, paused).as_bytes())?;
             }
             out.flush()?;
             img = (img + 1) % graphics::IMG_IDS.len();
@@ -517,15 +558,14 @@ fn play_sixel(
         .map(|(w, h)| ((w / 160).min(h / 144)).max(1) as usize)
         .unwrap_or(1);
     let title = cart.title().to_string();
-    let status = status_text(&title, cols);
     let _ = rows;
     play_loop(
         cart,
-        |frame| {
+        |frame, paused| {
             out.write_all(b"\x1b[H")?;
             out.write_all(&graphics::sixel_frame(frame, scale))?;
             out.write_all(b"\r\n")?;
-            out.write_all(status.as_bytes())?;
+            out.write_all(status_text(&title, cols, paused).as_bytes())?;
             out.flush()?;
             Ok(true)
         },
@@ -542,7 +582,7 @@ fn play_iterm(
 ) -> io::Result<()> {
     play_loop(
         cart,
-        |frame| {
+        |frame, _paused| {
             out.write_all(b"\x1b[H")?;
             out.write_all(&graphics::iterm_frame(frame))?;
             out.flush()?;
