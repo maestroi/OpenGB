@@ -16,3 +16,5 @@
 - [[Pause]] — M6a p pauses/resumes, Gb::step skipped while paused, status line PAUSED + p: pause, draw paused flag
 - [[Tobu Tobu Girl]] — tobu.gb sha1, TOBU MBC1+RAM+BATTERY 256 KiB, Tangram Games MIT/CC BY 4.0, M7a info_tobu
 - [[Headless Input Replay]] — --input, parse_input_script, set_buttons, deterministic headless replay, BTN_* mask
+
+- [[State of M7]] — read first for M7: what all its attempts show together (rewritten by the loop)
