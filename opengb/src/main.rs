@@ -70,6 +70,42 @@ fn too_small(have: Option<String>) -> ! {
     process::exit(0);
 }
 
+/// M7-move-prereq-1 `--input`: one `<frame> <0xMASK>` line per change —
+/// decimal frame, hex `BTN_*` mask (0x prefix optional). Blank lines are
+/// skipped; the mask is 0 before the first line and held until the next.
+/// Entries are returned in frame order (stable for equal frames).
+fn parse_input_script(text: &str) -> Result<Vec<(u32, u8)>, String> {
+    let mut entries = Vec::new();
+    for (n, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.len() != 2 {
+            return Err(format!("line {}: expected \"<frame> <0xMASK>\"", n + 1));
+        }
+        if parts[0].is_empty() || !parts[0].bytes().all(|b| b.is_ascii_digit()) {
+            return Err(format!("line {}: frame must be a decimal number", n + 1));
+        }
+        let frame: u32 = parts[0]
+            .parse()
+            .map_err(|_| format!("line {}: frame out of range", n + 1))?;
+        let hex = parts[1]
+            .strip_prefix("0x")
+            .or_else(|| parts[1].strip_prefix("0X"))
+            .unwrap_or(parts[1]);
+        if hex.is_empty() || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(format!("line {}: mask must be a hex number", n + 1));
+        }
+        let mask: u8 = u8::from_str_radix(hex, 16)
+            .map_err(|_| format!("line {}: mask out of range (0x00-0xFF)", n + 1))?;
+        entries.push((frame, mask));
+    }
+    entries.sort_by_key(|&(frame, _)| frame);
+    Ok(entries)
+}
+
 /// M7a `--log`: one Gameboy Doctor line per executed instruction, before it
 /// runs (GOAL "Gameboy Doctor" facts); `--serial` bytes stream through the
 /// same observer so both flags can share one run.
@@ -122,6 +158,9 @@ fn print_help() -> ! {
          \x20 --dump-state PATH  write a key=value state report (pc, halted,\n\
          \x20                     ime, lcdc, ly, stat, vram/oam occupancy,\n\
          \x20                     MBC1 bank) after the requested frames\n\
+         \x20 --input PATH       headless: apply `<frame> <0xMASK>` button
+         \x20                     script lines (BTN_* mask, held until the
+         \x20                     next line) before the named frame
          \x20 --version          print the version and exit\n\
          \n\
          keys: arrows = Control Pad, X = A, Z = B, Enter = Start,\n\
@@ -145,6 +184,7 @@ fn main() {
                                 // passes no --frames). 4096 = headroom.
     let mut screenshot: Option<String> = None;
     let mut dump_state: Option<String> = None;
+    let mut input_path: Option<String> = None;
     let mut rom: Option<String> = None;
     let mut i = 0;
     while i < args.len() {
@@ -191,6 +231,14 @@ fn main() {
                         .unwrap_or_else(|| die("--dump-state needs a path")),
                 );
             }
+            "--input" => {
+                i += 1;
+                input_path = Some(
+                    args.get(i)
+                        .cloned()
+                        .unwrap_or_else(|| die("--input needs a path")),
+                );
+            }
             other if other.starts_with('-') => die(&format!("unknown flag {other}")),
             other => {
                 if rom.is_some() {
@@ -200,6 +248,9 @@ fn main() {
             }
         }
         i += 1;
+    }
+    if input_path.is_some() && !headless {
+        die("--input needs --headless");
     }
     let rom_path = rom.unwrap_or_else(|| die("no ROM given — run `opengb --help` for usage"));
     let bytes =
@@ -214,6 +265,14 @@ fn main() {
         run_terminal(&cart, battery::load(&cart, std::path::Path::new(&rom_path)));
         return;
     }
+    let input_script: Vec<(u32, u8)> = match &input_path {
+        Some(path) => {
+            let text = fs::read_to_string(path)
+                .unwrap_or_else(|e| die(&format!("--input cannot read {path}: {e}")));
+            parse_input_script(&text).unwrap_or_else(|e| die(&format!("--input {path}: {e}")))
+        }
+        None => Vec::new(),
+    };
     let save = battery::load(&cart, std::path::Path::new(&rom_path));
     let mut gb = Gb::new(&cart);
     if let Some(initial) = save.as_ref().and_then(|s| s.initial.as_ref()) {
@@ -232,7 +291,14 @@ fn main() {
         }
         gb.set_observer(Box::new(ob));
     }
-    for _ in 0..frames {
+    gb.mmu_mut().set_buttons(0); // mask 0 before the first script line
+    let mut next_input = 0;
+    for frame in 0..frames {
+        // Apply every line naming this frame (or an earlier one) before it.
+        while next_input < input_script.len() && input_script[next_input].0 <= frame {
+            gb.mmu_mut().set_buttons(input_script[next_input].1);
+            next_input += 1;
+        }
         gb.step(CYCLES_PER_FRAME);
     }
     if serial {
