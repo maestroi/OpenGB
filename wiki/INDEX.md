@@ -18,3 +18,4 @@
 - [[Headless Input Replay]] — --input, parse_input_script, set_buttons, deterministic headless replay, BTN_* mask
 
 - [[State of M7]] — read first for M7: what all its attempts show together (rewritten by the loop)
+- [[Renegade Rush]] — RENEGADERUSH MBC5+RAM+BATTERY 64 KiB, two-Start entry, menu draws stored score, --input move/save legs

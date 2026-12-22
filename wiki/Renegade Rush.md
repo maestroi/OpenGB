@@ -1,0 +1,6 @@
+# Renegade Rush
+
+- **verified** (REFERENCES.md / header dump): cartridge `RENEGADERUSH`, MBC5+RAM+BATTERY ($0147=$1B), 64 KiB ROM, `$0149=$02` (8 KiB RAM), sha1 `16a3534909c8c932896ebd12a6745d334a6b3278`; download-only into git-ignored `test-roms/`, never committed. Its `screenshots/title.png` is a 320x288 2x upscale — `png.py down2` before cmp (see [[Acceptance Checks]]).
+- **our build**: two Start presses (frames 100 and 600, held 30 frames) leave the title for gameplay; one Start reaches a menu. Holding Left `0x20` or Right `0x10` from frame 700 through 900 moves the player (probe diffs vs no-direction control: left 570px, right 561px; Up/Down also differ, ~5k px).
+- **our build**: a 120-frame fresh run initialises an 8192-byte `.sav` (header `RNGDRUSHSAVE`); a 6000-frame entry run writes score bytes (differs at bytes 12, 13, 15, 16). The one-Start menu at 900 frames differs fresh vs scored `.sav` by 188px — the menu draws the stored score, the title does not (600-frame titles `identical`).
+- **ruled out**: the old sleep-based terminal leg (one Enter, then Right) — measured `cmp -s` identical; the game needs two Enters to reach gameplay, and terminal timing was flaky. Deterministic `--input` legs in `checks/acceptance-m8.sh` / `opengb/tests/renegade_play.rs` replace it, as for [[Tobu Tobu Girl]].

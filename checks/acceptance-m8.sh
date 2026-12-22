@@ -5,10 +5,14 @@
 # down2 (that reference is a 2x upscale, 320x288 in the DMG palette, of
 # the native 160x144 grayscale frame — down2 halves it, requiring every
 # 2x2 block uniform, and maps colours to the screenshot shades);
-# a scripted terminal play starts a game and
-# a key press changes the screen; a headless run leaves an 8192-byte .sav
-# ($0149=$02). RenegadeRush.gb is fetched sha1-verified into git-ignored
-# test-roms/. Exits 0 exactly when M8 is met.
+# deterministic --input replay (not terminal sleeps) starts a game with
+# two Start presses and holds Left/Right from frame 700, requiring a
+# repeated control to be identical and every direction to differ from
+# the control and from each other; a 6000-frame run writes score bytes
+# into an 8192-byte .sav ($0149=$02) and the one-Start menu from that
+# .sav differs from a fresh .sav (the menu draws the stored score).
+# RenegadeRush.gb is fetched sha1-verified into git-ignored test-roms/.
+# Exits 0 exactly when M8 is met.
 set -eu
 cd "$(dirname "$0")/.."
 EVID="$(git rev-parse --git-dir)/openloop-evidence"
@@ -40,16 +44,44 @@ python3 checks/png.py down2 "$EVID/acceptance-m8.ref.png" "$EVID/acceptance-m8.r
 python3 checks/png.py cmp "$EVID/acceptance-m8.png" "$EVID/acceptance-m8.ref160.png" | grep -q '^identical' \
     || { echo "m8: screenshot differs from screenshots/title.png"; exit 1; }
 
-printf 'wait RENEGADERUSH\nsleep 4\nkey Enter\nsleep 2\nscreen /tmp/opencode/m8.start.txt\nkey Right\nsleep 1\nscreen /tmp/opencode/m8.right.txt\nkey q\nended\n' \
-    | openloop play --size 160x80 -- "$BIN" test-roms/RenegadeRush.gb >/dev/null
-cmp -s /tmp/opencode/m8.start.txt /tmp/opencode/m8.right.txt \
-    && { echo "m8: key press changed nothing on screen"; exit 1; }
-
 mkdir -p /tmp/opencode/m8
 cp test-roms/RenegadeRush.gb /tmp/opencode/m8/renegade.gb
+
+shot() { # $1=input $2=out
+    rm -f /tmp/opencode/m8/renegade.sav
+    "$BIN" --headless --frames 900 --input "checks/$1" --screenshot "/tmp/opencode/m8/$2" /tmp/opencode/m8/renegade.gb
+}
+shot renegade-move-none.input ctl.png
+shot renegade-move-none.input ctl2.png
+shot renegade-move-left.input left.png
+shot renegade-move-right.input right.png
+python3 checks/png.py cmp /tmp/opencode/m8/ctl.png /tmp/opencode/m8/ctl2.png | grep -q '^identical' \
+    || { echo "m8: control replay is not deterministic"; exit 1; }
+for pair in "ctl.png left.png" "ctl.png right.png" "left.png right.png"; do
+    set -- $pair
+    python3 checks/png.py cmp "/tmp/opencode/m8/$1" "/tmp/opencode/m8/$2" | grep -q '^identical' \
+        && { echo "m8: $2 does not differ from $1"; exit 1; }
+done
+echo "m8: move ok"
+
+# Persistence: fresh init .sav vs a 6000-frame gameplay .sav, then the
+# one-Start menu from the scored .sav must differ from a fresh .sav.
 rm -f /tmp/opencode/m8/renegade.sav
 "$BIN" --headless --frames 120 /tmp/opencode/m8/renegade.gb
-[ "$(stat -c%s /tmp/opencode/m8/renegade.sav 2>/dev/null || echo 0)" -eq 8192 ] \
+cp /tmp/opencode/m8/renegade.sav /tmp/opencode/m8/fresh.sav
+rm -f /tmp/opencode/m8/renegade.sav
+"$BIN" --headless --frames 6000 --input checks/renegade-move-none.input /tmp/opencode/m8/renegade.gb
+cp /tmp/opencode/m8/renegade.sav /tmp/opencode/m8/scored.sav
+[ "$(stat -c%s /tmp/opencode/m8/scored.sav 2>/dev/null || echo 0)" -eq 8192 ] \
     || { echo "m8: .sav missing or not 8192 bytes"; exit 1; }
+cmp -s /tmp/opencode/m8/fresh.sav /tmp/opencode/m8/scored.sav \
+    && { echo "m8: gameplay wrote nothing to the .sav"; exit 1; }
+rm -f /tmp/opencode/m8/renegade.sav
+"$BIN" --headless --frames 900 --input checks/renegade-menu.input --screenshot /tmp/opencode/m8/fresh-menu.png /tmp/opencode/m8/renegade.gb
+cp /tmp/opencode/m8/scored.sav /tmp/opencode/m8/renegade.sav
+"$BIN" --headless --frames 900 --input checks/renegade-menu.input --screenshot /tmp/opencode/m8/saved-menu.png /tmp/opencode/m8/renegade.gb
+python3 checks/png.py cmp /tmp/opencode/m8/saved-menu.png /tmp/opencode/m8/fresh-menu.png | grep -q '^identical' \
+    && { echo "m8: saved score not shown on the menu after restart"; exit 1; }
+echo "m8: save ok"
 
 echo "m8: ok"
