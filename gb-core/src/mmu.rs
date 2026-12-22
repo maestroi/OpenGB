@@ -41,7 +41,9 @@ pub struct Mmu {
     timer_prev: bool, // last value of (TAC enable && selected sys bit)
     reload_in: u32,   // cycles until a pending overflow reload, 0 = none
     buttons: u8,
-    serial_out: Vec<u8>, // link-cable bytes sent since the last take
+    serial_out: Vec<u8>,       // link-cable bytes sent since the last take
+    serial: Option<(u32, u8)>, // Some((cycles_left, SB captured)); 0 = external: never counts down
+    serial_queue: Vec<u8>,     // SB writes while active; chained on completion
     // Cartridge mapper. ROM ONLY ignores writes. MBC1 (Pan Docs "MBC1"):
     // 5-bit ROM bank ($2000–$3FFF, 0→1), 2-bit upper register, banking mode,
     // RAM gate. MBC3 (Pan Docs "MBC3"): 7-bit ROM bank (0→1), RAM bank
@@ -133,6 +135,8 @@ impl Mmu {
             reload_in: 0,
             buttons: 0,
             serial_out: Vec::new(),
+            serial: None,
+            serial_queue: Vec::new(),
             kind: cart.kind(),
             rom_bank: 1, // power-on state reads bank 1 at $4000–$7FFF
             rom_bank_hi: 0,
@@ -521,16 +525,21 @@ impl Mmu {
                         self.io[0x46] = v;
                         self.oam_dma(v);
                     }
-                    0x01 => self.io[o] = v, // SB holds the character
+                    0x01 => {
+                        if self.serial.is_some() {
+                            self.serial_queue.push(v);
+                        }
+                        self.io[o] = v;
+                    }
                     0x02 => {
                         self.io[o] = v;
-                        if v & 0x80 != 0 {
-                            // SC bit7: start the transfer — the SB byte
-                            // leaves (GOAL.md / Blargg's readme: character
-                            // to SB, then $81 to SC).
-                            self.serial_out.push(self.io[0x01]);
-                            self.io[0x0F] |= 0x08; // serial interrupt request
+                        if v & 0x80 == 0 {
+                            self.serial = None;
+                            self.serial_queue.clear();
+                        } else if self.serial.is_none() {
+                            self.serial = Some((if v & 1 != 0 { 4096 } else { 0 }, self.io[0x01]));
                         }
+                        // bit 7 set while active: a level, not an edge — no restart.
                     }
                     _ => self.io[o] = v,
                 }
@@ -569,6 +578,26 @@ impl Mmu {
     /// timer read lands one cycle into the instruction.
     pub fn tick_partial(&mut self, cycles: u32) {
         for _ in 0..cycles {
+            if let Some((mut left, byte)) = self.serial.take() {
+                if left == 0 {
+                    self.serial = Some((0, byte)); // external: stays in flight
+                } else {
+                    left -= 1;
+                    if left == 0 {
+                        self.serial_out.push(byte);
+                        self.io[0x0F] |= 0x08;
+                        if self.serial_queue.is_empty() {
+                            self.io[0x02] &= !0x80;
+                        } else {
+                            let next = self.serial_queue.remove(0);
+                            self.io[0x01] = next;
+                            self.serial = Some((4096, next));
+                        }
+                    } else {
+                        self.serial = Some((left, byte));
+                    }
+                }
+            }
             if self.reload_in > 0 {
                 self.reload_in -= 1;
                 if self.reload_in == 1 {

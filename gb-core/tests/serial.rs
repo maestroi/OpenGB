@@ -17,6 +17,7 @@ fn sb_then_sc_81_sends_the_byte() {
     let mut m = mmu();
     m.write(0xFF01, b'A'); // SB = the character
     m.write(0xFF02, 0x81); // SC bit7: start the transfer
+    m.tick(4096); // internal-clock transfer takes 4096 cycles
     assert_eq!(
         m.take_serial(),
         vec![b'A'],
@@ -31,6 +32,7 @@ fn sc_without_bit7_sends_nothing() {
     m.write(0xFF02, 0x01); // bit7 clear: no transfer starts
     assert_eq!(m.take_serial(), Vec::<u8>::new());
     m.write(0xFF02, 0x81); // now it goes out
+    m.tick(4096);
     assert_eq!(m.take_serial(), vec![b'A']);
 }
 
@@ -40,6 +42,7 @@ fn bytes_come_out_in_order_and_take_drains() {
     for &c in b"ab" {
         m.write(0xFF01, c);
         m.write(0xFF02, 0x81);
+        m.tick(4096);
     }
     assert_eq!(m.take_serial(), b"ab".to_vec());
     assert!(m.take_serial().is_empty(), "take_serial drains");
