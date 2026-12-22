@@ -1,6 +1,4 @@
-cargo test -q -p gb-core --test mbc3
-running 8 tests
-........
-test result: ok. 8 passed; 0 failed
-./verify.sh -> verify.sh: all checks passed.
-./checks/acceptance-m3.sh -> m3: ok
+M4a Timer timing
+command: ./checks/run-mooneye.sh test-roms/mooneye/acceptance/timer/*.gb
+output: 13/13 PASS (div_write, rapid_toggle, tim00/01/10/11 + _div_trigger, tima_reload, tima_write_reloading, tma_write_reloading), serial bytes 3 5 8 13 21 34
+also: cargo test -q -p gb-core --test timer -> 6 passed; ./verify.sh -> "verify.sh: all checks passed."

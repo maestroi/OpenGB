@@ -19,12 +19,15 @@ pub const BTN_LEFT: u8 = 1 << 5;
 pub const BTN_UP: u8 = 1 << 6;
 pub const BTN_DOWN: u8 = 1 << 7;
 
-/// DIV runs at 1/16384 Hz: one tick per 256 CPU cycles.
-/// Timer (Pan Docs "Timers"): TAC ($FF07) bit 2 enables; the low bits pick
-/// the TIMA increment rate — 4096/262144/65536/16384 Hz = one increment per
-/// 1024/16/64/256 CPU cycles. On overflow TIMA reloads TMA and IF bit 2 is
-/// requested.
-const TIMER_PERIODS: [u32; 4] = [1024, 16, 64, 256];
+/// Timer (Pan Docs "Timer and Divider Registers" / "Timer Obscure
+/// Behaviour"): DIV is the high byte of a 16-bit system counter that
+/// increments every CPU cycle. TIMA increments on the *falling* edge of
+/// the bit of that counter selected by TAC ($FF07 low bits) while TAC bit
+/// 2 is enabled — selects 00/01/10/11 watch bits 9/3/5/7 (periods
+/// 1024/16/64/256 cycles). Resetting DIV or changing TAC can itself
+/// create a falling edge. On overflow TIMA reads $00 for one M-cycle
+/// (4 cycles), then TMA is copied and IF bit 2 is requested.
+const TIMER_BITS: [u32; 4] = [9, 3, 5, 7];
 
 pub struct Mmu {
     rom: Vec<u8>,
@@ -34,8 +37,9 @@ pub struct Mmu {
     io: [u8; 0x80],
     oam: [u8; 0xA0],
     ie: u8,
-    div_acc: u32,
-    tima_acc: u32,
+    sys: u16,         // system counter; DIV is its high byte
+    timer_prev: bool, // last value of (TAC enable && selected sys bit)
+    reload_in: u32,   // cycles until a pending overflow reload, 0 = none
     buttons: u8,
     serial_out: Vec<u8>, // link-cable bytes sent since the last take
     // Cartridge mapper. ROM ONLY ignores writes. MBC1 (Pan Docs "MBC1"):
@@ -77,8 +81,9 @@ impl Mmu {
             io,
             oam: [0; 0xA0],
             ie: 0x00,
-            div_acc: 0,
-            tima_acc: 0,
+            sys: 0xAB00, // post-boot DIV = $AB
+            timer_prev: false,
+            reload_in: 0,
             buttons: 0,
             serial_out: Vec::new(),
             kind: cart.kind(),
@@ -352,8 +357,34 @@ impl Mmu {
                 let o = (addr - 0xFF00) as usize;
                 match o {
                     0x04 => {
-                        self.io[0x04] = 0; // writing DIV resets it
-                        self.div_acc = 0;
+                        // Writing DIV resets the system counter to 0; if
+                        // the selected bit was 1, that reset is a falling
+                        // edge and TIMA increments (Pan Docs, obscure
+                        // behaviour).
+                        if self.timer_signal() {
+                            self.inc_tima();
+                        }
+                        self.sys = 0;
+                        self.io[0x04] = 0;
+                        self.timer_prev = false;
+                    }
+                    0x05 if self.reload_in == 5 => {
+                        // Writing TIMA in the overflow's own cycle
+                        // cancels the overflow: no reload, no IF.
+                        self.reload_in = 0;
+                        self.io[o] = v;
+                    }
+                    0x07 => {
+                        // Changing TAC can create a falling edge: a set
+                        // bit selected before, unset (or timer disabled)
+                        // after.
+                        let was = self.timer_signal();
+                        self.io[o] = v;
+                        let now = self.timer_signal();
+                        self.timer_prev = now;
+                        if was && !now {
+                            self.inc_tima();
+                        }
                     }
                     0x46 => {
                         self.io[0x46] = v;
@@ -378,26 +409,49 @@ impl Mmu {
         }
     }
 
-    /// DIV runs at 1/16384 Hz: one tick per 256 CPU cycles.
-    pub fn tick(&mut self, cycles: u32) {
-        self.div_acc += cycles;
-        while self.div_acc >= 256 {
-            self.div_acc -= 256;
-            self.io[0x04] = self.io[0x04].wrapping_add(1);
+    /// The timer's edge-detect signal: TAC enabled and the selected
+    /// system-counter bit set.
+    fn timer_signal(&self) -> bool {
+        self.io[0x07] & 0x04 != 0 && self.sys & (1 << TIMER_BITS[(self.io[0x07] & 3) as usize]) != 0
+    }
+
+    /// TIMA increments. On overflow TIMA becomes $00 and the TMA copy +
+    /// IF request are deferred by `reload_in` cycles (5 in the
+    /// instruction-boundary accounting below), per Pan Docs.
+    fn inc_tima(&mut self) {
+        if self.io[0x05] == 0xFF {
+            self.io[0x05] = 0x00;
+            self.reload_in = 5;
+        } else {
+            self.io[0x05] = self.io[0x05].wrapping_add(1);
         }
-        if self.io[0x07] & 0x04 != 0 {
-            let period = TIMER_PERIODS[(self.io[0x07] & 3) as usize];
-            self.tima_acc += cycles;
-            while self.tima_acc >= period {
-                self.tima_acc -= period;
-                let t = self.io[0x05].wrapping_add(1);
-                if t == 0 {
-                    self.io[0x0F] |= 0x04; // timer interrupt request
-                    self.io[0x05] = self.io[0x06]; // reload TMA
-                } else {
-                    self.io[0x05] = t;
+    }
+
+    pub fn tick(&mut self, cycles: u32) {
+        self.tick_partial(cycles);
+    }
+
+    /// Advance the system counter one cycle at a time: a pending overflow
+    /// reload lands after its delay (using the then-current TMA, so a
+    /// TMA write in the window is copied), and a falling edge of the
+    /// selected bit increments TIMA. gb.rs ticks in two pieces so a
+    /// timer read lands one cycle into the instruction.
+    pub fn tick_partial(&mut self, cycles: u32) {
+        for _ in 0..cycles {
+            if self.reload_in > 0 {
+                self.reload_in -= 1;
+                if self.reload_in == 0 {
+                    self.io[0x05] = self.io[0x06];
+                    self.io[0x0F] |= 0x04;
                 }
             }
+            self.sys = self.sys.wrapping_add(1);
+            self.io[0x04] = (self.sys >> 8) as u8;
+            let now = self.timer_signal();
+            if self.timer_prev && !now {
+                self.inc_tima();
+            }
+            self.timer_prev = now;
         }
     }
 

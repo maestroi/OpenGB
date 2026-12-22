@@ -22,6 +22,9 @@ pub struct CpuState {
     pub ime: bool,
     pub halted: bool,
     pub ei_pending: bool,
+    /// A timer-register read (LDH A,(a8) / LD A,(C)) deferred by gb.rs
+    /// by one cycle, when the timer state is right.
+    pending_io_read: Option<u16>,
 }
 
 impl Default for CpuState {
@@ -46,7 +49,19 @@ impl CpuState {
             ime: false,
             halted: false,
             ei_pending: false,
+            pending_io_read: None,
         }
+    }
+
+    /// Take a deferred timer-register read, if the last instruction set
+    /// one (gb.rs performs it one cycle into the instruction).
+    pub fn take_pending_io_read(&mut self) -> Option<u16> {
+        self.pending_io_read.take()
+    }
+
+    /// Perform a deferred timer-register read: A gets the value now.
+    pub fn complete_io_read(&mut self, m: &mut Mmu, addr: u16) {
+        self.a = m.read(addr);
     }
 
     fn bc(&self) -> u16 {
@@ -542,10 +557,15 @@ impl CpuState {
                 12
             }
             0xF0 => {
-                // LDH A,(a8): 12 (Blargg's table: 3 M-cycles)
+                // LDH A,(a8): 12 (Blargg's table: 3 M-cycles). Timer
+                // registers read one cycle into the instruction.
                 let n = self.fetch8(m);
-                let v = m.read(0xFF00 | n as u16);
-                self.a = v;
+                let addr = 0xFF00 | n as u16;
+                if (0x04..=0x07).contains(&(n as usize)) {
+                    self.pending_io_read = Some(addr);
+                } else {
+                    self.a = m.read(addr);
+                }
                 12
             }
             0xE2 => {
@@ -554,8 +574,13 @@ impl CpuState {
                 8
             }
             0xF2 => {
-                let v = m.read(0xFF00 | self.c as u16);
-                self.a = v;
+                // LD A,(C): timer registers read one cycle in.
+                let addr = 0xFF00 | self.c as u16;
+                if (0x04..=0x07).contains(&(self.c as usize)) {
+                    self.pending_io_read = Some(addr);
+                } else {
+                    self.a = m.read(addr);
+                }
                 8
             }
             0xE8 => {

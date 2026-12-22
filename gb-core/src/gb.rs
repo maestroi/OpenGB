@@ -146,7 +146,16 @@ impl Gb {
                 continue;
             }
             let t = self.cpu.exec_one(&mut self.mmu);
-            self.mmu.tick(t); // DIV/TIMA advance exactly what this instruction used
+            // DIV/TIMA advance exactly what this instruction used.
+            // Timer-register reads land one cycle into the instruction
+            // (see CpuState::pending_io_read).
+            if let Some(addr) = self.cpu.take_pending_io_read() {
+                self.mmu.tick_partial(1);
+                self.cpu.complete_io_read(&mut self.mmu, addr);
+                self.mmu.tick_partial(t.saturating_sub(1));
+            } else {
+                self.mmu.tick_partial(t);
+            }
             self.send_serial();
             if self.cpu.ei_pending {
                 self.cpu.ime = true;
