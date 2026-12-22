@@ -26,3 +26,8 @@
 
 - [x] M3a MBC3 names and boot: `--info` prints the MBC3 battery names for types `$0F`/`$10`/`$13`, and a headless run of an MBC3 ROM exits without panic (check: `cargo test -q -p opengb --test info_mbc3`)
 - [x] M3b MBC3 banking without clock: 7-bit ROM bank at `$2000–$3FFF` (writing 0 selects 1), RAM enable at `$0000–$1FFF`, `$4000–$5FFF` picks RAM bank `$00–$07` or clock register `$08–$0C` at `$A000–$BFFF`, `$00` then `$01` to `$6000–$7FFF` latches the clock; clock registers only hold what was written and never tick (check: `cargo test -q -p gb-core --test mbc3`)
+
+## Items
+
+- [x] M3 MBC3 banking without clock: ROM banks and battery RAM work, `--info` names the MBC3 battery types, and a headless run of an MBC3 ROM completes without panic (check: `./checks/acceptance-m3.sh`)
+- [x] M4a Timer timing: all Mooneye `acceptance/timer/` tests pass headless — DIV, TIMA, TMA, TAC and the obscure behaviour (DIV writes, TAC changes, TIMA reload delay) (check: `./checks/run-mooneye.sh test-roms/mooneye/acceptance/timer/*.gb`)
