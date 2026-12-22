@@ -17,5 +17,6 @@
 - [[Tobu Tobu Girl]] — tobu.gb sha1, TOBU MBC1+RAM+BATTERY 256 KiB, Tangram Games MIT/CC BY 4.0, M7a info_tobu
 - [[Headless Input Replay]] — --input, parse_input_script, set_buttons, deterministic headless replay, BTN_* mask
 
+- [[Info Errors]] — --info missing/TooSmall/Unsupported(8), die() one-line rc=1, M9a-0 diagnosis
 - [[State of M7]] — read first for M7: what all its attempts show together (rewritten by the loop)
 - [[Renegade Rush]] — RENEGADERUSH MBC5+RAM+BATTERY 64 KiB, two-Start entry, menu draws stored score, --input move/save legs
