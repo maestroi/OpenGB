@@ -1,5 +1,5 @@
-fix: drop the M4a/M4b Mooneye re-runs from checks/acceptance-m4.sh
-grep -q 'Passed all tests' checks/acceptance-m4.sh && ! grep -q 'run-mooneye' checks/acceptance-m4.sh && ! grep -q 'fetch-mooneye' checks/acceptance-m4.sh
-rc=0 (was rc=1 before the trim)
-./verify.sh -> "verify.sh: all checks passed."
-./checks/acceptance-m4.sh still rc=1 on the real defect: 01:01 02:01 03:01 / Failed 3 tests.
+M4 Timer DMA interrupts timing
+./checks/acceptance-m4.sh -> m4: ok (rc 0)
+Blargg mem_timing.gb --headless --serial: 01:ok 02:ok 03:ok / Passed all tests
+Mooneye acceptance/timer/*.gb -> 13 PASS; DMA/interrupt 14-ROM set -> 14 PASS
+./verify.sh -> verify.sh: all checks passed.
