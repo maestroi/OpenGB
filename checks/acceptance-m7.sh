@@ -6,8 +6,10 @@
 # and its cat sprite drifts left ~1px per 4 frames; 600 frames is the logo)
 # (that reference is 160x144 in the DMG colour palette, the headless
 # screenshot is 0/85/170/255 grayscale — grey maps each colour to the
-# nearest shade, independent png.py compare); a scripted terminal play starts the game and a Right press
-# changes the screen; a headless run leaves a .sav whose size matches the
+# nearest shade, independent png.py compare); three scripted terminal
+# plays enter gameplay with identical sleeps (no direction key, Left,
+# Right) and each direction's capture differs from the control and
+# from each other; a headless run leaves a .sav whose size matches the
 # header $0149 RAM-size code. roms/tobu.gb is fetched sha1-verified if absent.
 # Exits 0 exactly when M7 is met.
 set -eu
@@ -41,10 +43,46 @@ python3 checks/png.py grey "$EVID/acceptance-m7.ref.png" "$EVID/acceptance-m7.re
 python3 checks/png.py cmp "$EVID/acceptance-m7.png" "$EVID/acceptance-m7.ref-grey.png" | grep -q '^identical' \
     || { echo "m7: screenshot differs from screenshot1.bmp"; exit 1; }
 
-printf 'sleep 32\nkey Enter\nsleep 2\nkey Enter\nsleep 2\nscreen /tmp/opencode/m7.start.txt\nkey Right\nsleep 1\nscreen /tmp/opencode/m7.right.txt\nkey q\nended\n' \
-    | openloop play --size 160x80 -- "$BIN" roms/tobu.gb >/dev/null
-cmp -s /tmp/opencode/m7.start.txt /tmp/opencode/m7.right.txt \
+# Movement leg: three runs enter gameplay with identical sleeps. The
+# control presses no direction key (auto-scroll only); the other two
+# hold Left / Right after the pre capture (re-pressed every 0.2s, inside
+# the 250ms key hold, for a total 1.1s, so the direction is still held
+# at the post capture — a single tap expires and the auto-scroll
+# reconverges the screen, making Left and Right captures identical).
+# Each run uses a fresh copy of the ROM so no .sav leaks between runs.
+# The post captures must differ cross-run (Left vs control, Right vs
+# control, Left vs Right) and each direction's post must differ from
+# its own pre capture, so auto-scroll alone cannot explain either.
+move_run() {
+    name=$1; key=$2
+    d=/tmp/opencode/m7-move/$name
+    mkdir -p "$d"
+    cp roms/tobu.gb "$d/tobu.gb"
+    rm -f "$d/tobu.sav"
+    { printf 'sleep 32\nkey Enter\nsleep 2\nkey Enter\nsleep 2\nscreen %s/pre.txt\n' "$d"
+      i=1
+      while [ "$i" -le 5 ]; do
+          if [ -n "$key" ]; then printf 'key %s\n' "$key"; fi
+          printf 'sleep 0.2\n'
+          i=$((i + 1))
+      done
+      printf 'sleep 0.1\nscreen %s/post.txt\nkey q\nended\n' "$d"
+    } | openloop play --size 160x80 -- "$BIN" "$d/tobu.gb" >/dev/null
+}
+move_run ctl ""
+move_run left Left
+move_run right Right
+cmp -s /tmp/opencode/m7-move/left/pre.txt /tmp/opencode/m7-move/left/post.txt \
+    && { echo "m7: Left press changed nothing on screen"; exit 1; }
+cmp -s /tmp/opencode/m7-move/right/pre.txt /tmp/opencode/m7-move/right/post.txt \
     && { echo "m7: Right press changed nothing on screen"; exit 1; }
+cmp -s /tmp/opencode/m7-move/ctl/post.txt /tmp/opencode/m7-move/left/post.txt \
+    && { echo "m7: Left capture matches the no-direction control"; exit 1; }
+cmp -s /tmp/opencode/m7-move/ctl/post.txt /tmp/opencode/m7-move/right/post.txt \
+    && { echo "m7: Right capture matches the no-direction control"; exit 1; }
+cmp -s /tmp/opencode/m7-move/left/post.txt /tmp/opencode/m7-move/right/post.txt \
+    && { echo "m7: Left and Right captures are identical"; exit 1; }
+echo "m7: move ok"
 
 # Battery save: a headless run leaves a .sav sized by header $0149.
 mkdir -p /tmp/opencode/m7
