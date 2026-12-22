@@ -1,7 +1,7 @@
 # DIRECTION
 
-**Focus:** M7-dash-cardinal first — deterministic `--input` dash leg in `checks/acceptance-m7.sh` (A `0x01` + direction from frame 2200, paired controls differing by exactly that bit), then diagonal and high-score the same way; prove it with `cargo build --release -p opengb && ./checks/acceptance-m7.sh` printing `m7: dash-cardinal ok` and `m7: ok`.
-**Parked:** M8–M11 until M7's dash/high-score legs land. Leave the `- [!]` M7b-2 line unedited (serial fix landed; its 600-frame check is superseded). Do not re-open the earlier-goal terminal checks (t1/t5/t6) on recorded failures alone — fresh `./verify.sh` passed. The MBC3 clock, sound and GBC/SGB (non-goals in GOAL.md).
+**Focus:** M7-dash-diagonal next — deterministic `--input` diagonal dash leg in `checks/acceptance-m7.sh` (Up+Left, Up+Right, Down+Left, Down+Right; A `0x01` + direction from frame 2200, paired controls differing by exactly that bit, same method as the landed dash-cardinal leg), then high-score the same way; prove it with `cargo build --release -p opengb && ./checks/acceptance-m7.sh` printing `m7: dash-diagonal ok` and `m7: ok`.
+**Parked:** M8–M11 until M7's diagonal and high-score legs land. Leave the `- [!]` M7b-2 line unedited (serial fix landed; its 600-frame check is superseded). Do not re-open the earlier-goal terminal checks (t1/t5/t6) on recorded failures alone — fresh `./verify.sh` passed. The MBC3 clock, sound and GBC/SGB (non-goals in GOAL.md).
 **Watch:** Sleep-based `openloop play` legs were QA-rejected twice (M7 title/move: phase drift explains cross-run diffs alone). All Tobu play legs now use `--input` replay with paired controls differing by exactly one input bit; do not reintroduce sleeps for dash/high-score.
 
 **Rulings:**
