@@ -23,6 +23,12 @@ version in the root `Cargo.toml`.
   `mem_timing` (`Passed all tests` over serial) and Mooneye's acceptance
   timer, DMA and interrupt suites, at the Game Boy's own speed without
   drifting.
+- **Rename**: the command is now `opengb` (binary, `--help`/`--version`
+  and error messages, release asset); the old name is not kept as a
+  second name.
+- **Headless tools**: `--input PATH` applies a `<frame> <0xMASK>`
+  button script to a headless run, and `--dump-state PATH` writes a
+  `key=value` state report after the requested frames.
 - **CI**: CI runs the Mooneye zip and Blargg's `mem_timing.gb` headless,
   downloaded in CI from their REFERENCES.md URLs, alongside the MBC Mooneye
   suites.
