@@ -12,7 +12,9 @@
 # from 2200) and each direction's screenshot differs from the control
 # and from each other; four `--input` dash pairs (checks/tobu-dash-*.input)
 # diverge from their paired controls at frame 2200 by exactly the A bit
-# and each dash differs from its control; a headless run leaves a .sav
+# and each dash differs from its control; four `--input` diagonal dash
+# pairs (checks/tobu-dashdiag-*.input) likewise diverge at frame 2200
+# by exactly the A bit and each dash differs from its control; a headless run leaves a .sav
 # whose size matches the header $0149 RAM-size code. roms/tobu.gb is
 # fetched sha1-verified if absent.
 # Exits 0 exactly when M7 is met.
@@ -116,6 +118,43 @@ for pair in "left-ctl left" "right-ctl right" "up-ctl up" "down-ctl down"; do
         && { echo "m7: $2 dash capture matches its $1 control"; exit 1; }
 done
 echo "m7: dash-cardinal ok"
+
+# Dash leg (diagonal): four deterministic `--input` pairs share the
+# gameplay entry (Start at frames 1912 and 2032) and diverge only at
+# frame 2200 by exactly the A bit (0x01, Tobu's KEY_DASH, triggered on
+# the press edge): Up+Left 0x60 vs 0x61, Up+Right 0x50 vs 0x51,
+# Down+Left 0xA0 vs 0xA1, Down+Right 0x90 vs 0x91, held through frame
+# 2260. Same method as the cardinal leg (not `openloop play` sleeps):
+# each dash is compared only against its paired control from the same
+# frame, a repeated control run must be identical, and every dash must
+# differ from its control. Each run uses a fresh ROM copy so no .sav
+# leaks between runs.
+dashdiag_shoot() {
+    name=$1; input=$2
+    d=/tmp/opencode/m7-dashdiag/$name
+    mkdir -p "$d"
+    cp roms/tobu.gb "$d/tobu.gb"
+    rm -f "$d/tobu.sav"
+    "$BIN" --headless --frames 2260 --input "checks/$input" \
+        --screenshot "$d/$name.png" "$d/tobu.gb"
+}
+dashdiag_shoot up-left-ctl tobu-dashdiag-up-left-control.input
+dashdiag_shoot up-left-ctl2 tobu-dashdiag-up-left-control.input
+dashdiag_shoot up-left tobu-dashdiag-up-left.input
+dashdiag_shoot up-right-ctl tobu-dashdiag-up-right-control.input
+dashdiag_shoot up-right tobu-dashdiag-up-right.input
+dashdiag_shoot down-left-ctl tobu-dashdiag-down-left-control.input
+dashdiag_shoot down-left tobu-dashdiag-down-left.input
+dashdiag_shoot down-right-ctl tobu-dashdiag-down-right-control.input
+dashdiag_shoot down-right tobu-dashdiag-down-right.input
+python3 checks/png.py cmp /tmp/opencode/m7-dashdiag/up-left-ctl/up-left-ctl.png /tmp/opencode/m7-dashdiag/up-left-ctl2/up-left-ctl2.png | grep -q '^identical' \
+    || { echo "m7: dash-diagonal control replay is not deterministic"; exit 1; }
+for pair in "up-left-ctl up-left" "up-right-ctl up-right" "down-left-ctl down-left" "down-right-ctl down-right"; do
+    set -- $pair
+    python3 checks/png.py cmp "/tmp/opencode/m7-dashdiag/$1/$1.png" "/tmp/opencode/m7-dashdiag/$2/$2.png" | grep -q '^identical' \
+        && { echo "m7: $2 dash capture matches its $1 control"; exit 1; }
+done
+echo "m7: dash-diagonal ok"
 
 # Battery save: a headless run leaves a .sav sized by header $0149.
 mkdir -p /tmp/opencode/m7
