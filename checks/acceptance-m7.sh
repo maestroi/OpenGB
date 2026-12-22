@@ -14,8 +14,10 @@
 # diverge from their paired controls at frame 2200 by exactly the A bit
 # and each dash differs from its control; four `--input` diagonal dash
 # pairs (checks/tobu-dashdiag-*.input) likewise diverge at frame 2200
-# by exactly the A bit and each dash differs from its control; a headless run leaves a .sav
-# whose size matches the header $0149 RAM-size code. roms/tobu.gb is
+# by exactly the A bit and each dash differs from its control; a
+# two-run high-score leg on one ROM copy completes level 1 with
+# checks/tobu-highscore.input and replays it from the saved .sav,
+# asserting the winscreen and a second score-table entry. roms/tobu.gb is
 # fetched sha1-verified if absent.
 # Exits 0 exactly when M7 is met.
 set -eu
@@ -156,15 +158,50 @@ for pair in "up-left-ctl up-left" "up-right-ctl up-right" "down-left-ctl down-le
 done
 echo "m7: dash-diagonal ok"
 
-# Battery save: a headless run leaves a .sav sized by header $0149.
-mkdir -p /tmp/opencode/m7
-cp roms/tobu.gb /tmp/opencode/m7/tobu.gb
-rm -f /tmp/opencode/m7/tobu.sav
-"$BIN" --headless --frames 120 /tmp/opencode/m7/tobu.gb
+# High-score leg: two deterministic `--input` runs on ONE ROM copy
+# (headless end-of-run .sav write, M5 — not terminal `q`/sleeps).
+# checks/tobu-highscore.input enters gameplay (Start 0x08 at 1912/2032)
+# and completes level 1 (dash/stomp cycle; the game's addScore writes
+# the cart-RAM score table only on INGAME_COMPLETED). Run 1 must leave
+# a .sav differing from a fresh-run .sav and a level-complete
+# (winscreen) capture differing from a fresh title capture. Run 2
+# replays the same script from that saved .sav: it must reach the
+# winscreen again and leave a .sav with a second score-table entry,
+# proving run 1's score survived the quit/restart in cart RAM. The
+# title screen itself never renders the score table (verified), so
+# run 2 is judged on the winscreen plus the second table entry.
+hs=/tmp/opencode/m7-highscore
+mkdir -p "$hs/fresh"
+cp roms/tobu.gb "$hs/fresh/tobu.gb"
+rm -f "$hs/fresh/tobu.sav"
+"$BIN" --headless --frames 120 "$hs/fresh/tobu.gb"
 want=$(python3 -c "
-d=open('/tmp/opencode/m7/tobu.gb','rb').read()
+d=open('$hs/fresh/tobu.gb','rb').read()
 print({0x02:8192,0x03:32768,0x04:131072,0x05:65536}.get(d[0x149], -1))")
-[ "$want" -gt 0 ] && [ "$(stat -c%s /tmp/opencode/m7/tobu.sav 2>/dev/null || echo 0)" -eq "$want" ] \
-    || { echo "m7: .sav missing or not $want bytes for \$0149"; exit 1; }
+[ "$want" -gt 0 ] && [ "$(stat -c%s "$hs/fresh/tobu.sav" 2>/dev/null || echo 0)" -eq "$want" ] \
+    || { echo "m7: fresh .sav missing or not $want bytes for \$0149"; exit 1; }
+"$BIN" --headless --frames 1916 --screenshot "$hs/fresh-title.png" "$hs/fresh/tobu.gb"
+cp roms/tobu.gb "$hs/tobu.gb"
+rm -f "$hs/tobu.sav"
+"$BIN" --headless --frames 6200 --input checks/tobu-highscore.input \
+    --screenshot "$hs/win1.png" "$hs/tobu.gb"
+cp "$hs/tobu.sav" "$hs/after-run1.sav"
+cmp -s "$hs/tobu.sav" "$hs/fresh/tobu.sav" \
+    && { echo "m7: run 1 .sav matches a fresh-run .sav (level not completed)"; exit 1; }
+python3 checks/png.py cmp "$hs/win1.png" "$hs/fresh-title.png" | grep -q '^identical' \
+    && { echo "m7: run 1 capture matches the fresh title (no winscreen)"; exit 1; }
+"$BIN" --headless --frames 6200 --input checks/tobu-highscore.input \
+    --screenshot "$hs/win2.png" "$hs/tobu.gb"
+python3 checks/png.py cmp "$hs/win2.png" "$hs/fresh-title.png" | grep -q '^identical' \
+    && { echo "m7: run 2 capture matches the fresh title (no winscreen from saved .sav)"; exit 1; }
+python3 -c "
+a=open('$hs/after-run1.sav','rb').read()
+b=open('$hs/tobu.sav','rb').read()
+assert len(a)==len(b), 'run 2 .sav size changed'
+assert a != b, 'run 2 .sav matches run 1 (no second score entry)'
+assert b[2] != 0 or b[3] != 0, 'run 2 .sav has no second score-table entry (bytes 2,3)'
+print('run 2 score table:', list(b[:6]))" \
+    || { echo "m7: run 2 did not add a second score-table entry"; exit 1; }
+echo "m7: high-score ok"
 
 echo "m7: ok"
