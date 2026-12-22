@@ -65,3 +65,11 @@ bytes are `[3, 5, 8, 13, 21, 34]`).
 - **ruled out**: reusing `checks/m1.sh`…`m9.sh` inside acceptance scripts —
   their numbering is the previous goal's (M1 = workspace build, M9 = old
   CI); PLAN.md says they are not reused or re-run.
+
+- **verified** (our build): `checks/acceptance-m4.sh` now tests only what M4
+  adds — Blargg `mem_timing.gb` last serial line `Passed all tests` and no
+  `^Failed` line. The M4a/M4b Mooneye fetch and re-runs were removed (the
+  DONE gate re-runs those checked items); the PLAN grep check passes and
+  `./checks/acceptance-m4.sh` still exits 1 on the current build with
+  `01:01 02:01 03:01` / `Failed 3 tests.`, so the leg is red for the real
+  `mem_timing` timing defect, not on Mooneye.
