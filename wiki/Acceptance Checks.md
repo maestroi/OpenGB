@@ -1,5 +1,18 @@
 # Acceptance Checks
 
+- **verified** (M10, 2026-12-22): `acceptance-m10.sh` proves CI/docs/release
+  readiness locally only — workflows parse (PyYAML), `release.yml` declares a
+  `v*` tag trigger + `opengb` asset, `ci.yml` greps for `fetch-mooneye`,
+  `run-mooneye`, `mem_timing` and `fetch-test-roms`, the manifest version is a
+  minor bump from 0.1.0 (`0.2.0`, printed by a fresh-clone build's
+  `--version`), and CHANGELOG/README cover MBC3/MBC5, battery `.sav`, pause
+  and timing. CI runs `mem_timing` via `./checks/acceptance-m4.sh` (downloads
+  `mem_timing.gb` from its REFERENCES.md URL when missing; Mooneye via
+  `acceptance-m2.sh` / `fetch-mooneye.sh`).
+- **verified** (our build): `opengb/tests/version_bump.rs` asserts
+  `--version` prints exactly `opengb 0.2.0`; seen red on 0.1.0 before the
+  `Cargo.toml` bump.
+
 `checks/acceptance-m1.sh` … `acceptance-m10.sh` prove ACCEPTANCE M1–M10.
 Each builds `cargo build --release -p opengb` and fetches its own ROMs from
 REFERENCES.md URLs into git-ignored `test-roms/`; none tests PLAN.md or the
@@ -13,11 +26,10 @@ bytes are `[3, 5, 8, 13, 21, 34]`).
   `gb-cli`): `run-mooneye.sh` PASSes `emulator-only/mbc1/rom_1Mb.gb` and
   FAILs `acceptance/timer/tim00.gb` with bytes `66 66 66 66 66 66`, rc 1.
   Mooneye pass/fail protocol per REFERENCES.md (Fibonacci vs `$42`).
-- **verified** (our build): `mem_timing.gb` currently reports
-  `01:01  02:01  03:01` then `Failed 3 tests.`; the ROM's own strings contain
-  `Passed all tests`, so acceptance-m4 asserts that as the last serial line
-  plus no `^Failed` line. The passing text has not yet been seen from a
-  passing run — **theory** until M4 lands.
+- **verified** (our build): `mem_timing.gb` now reports `Passed all tests`
+  as its last serial line and no `^Failed` line (`./checks/acceptance-m4.sh`
+  rc 0, 2026-12-22). The earlier `Failed 3 tests.` state was the M4 defect,
+  since fixed.
 - **verified** (REFERENCES.md / Mooneye zip contents): the zip has no
   `emulator-only/mbc3/`; acceptance-m3 therefore uses header-patched
   `roms/dmg-acid2.gb` copies (types `$0F`/`$10`/`$13`, header checksum
