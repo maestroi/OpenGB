@@ -1,2 +1,3 @@
-cargo test -q -p gb-core --test dump_state && cargo build --release -p opengb && ./target/release/opengb --headless --frames 600 --dump-state /tmp/opencode/tobu-dump.txt roms/tobu.gb (all 11 grep -q '^key=' checks) && ./verify.sh
-dump_state: 2 passed; release build Finished; Tobu dump: pc=006B halted=false ime=false lcdc=C0 ly=07 stat=02 vram_nonzero=0 oam_nonzero=0 rom_bank=0001 rom_bank_hi=00 mode1=false; verify.sh: all checks passed.
+M7b-2b diagnosis check passed:
+cargo build --release -p opengb && --headless --frames 60/300/600 --dump-state tobu-dump-{60,300,600}.txt && --frames 600 --log tobu-diag.log (280M, non-empty) && --frames 600 --screenshot tobu-diag.png && python3 checks/png.py shades -> "#FFFFFF 23040" / "shades: 1" && grep M7b-2b diagnosis NOTES.md && grep tobu-dump-600 wiki/Tobu Tobu Girl.md && first-failing-stage mmu.rs && ./verify.sh -> "verify.sh: all checks passed." (CHECK_RC=0)
+Diagnosis: pc=006B halted=false ime=false lcdc=C0 vram_nonzero=0 oam_nonzero=0 rom_bank=0001 at 60/300/600; first failing stage is CPU serial-interrupt starvation in Mmu::write's SC ($FF02) arm, gb-core/src/mmu.rs.
