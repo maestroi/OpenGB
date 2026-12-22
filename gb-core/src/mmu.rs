@@ -468,8 +468,8 @@ impl Mmu {
     }
 
     /// TIMA increments. On overflow TIMA becomes $00 and the TMA copy +
-    /// IF request are deferred by `reload_in` cycles (5 in the
-    /// instruction-boundary accounting below), per Pan Docs.
+    /// IF request are deferred by `reload_in` cycles (4: TIMA reads
+    /// $00 for one M-cycle, Pan Docs), per Pan Docs.
     fn inc_tima(&mut self) {
         if self.io[0x05] == 0xFF {
             self.io[0x05] = 0x00;
@@ -492,9 +492,14 @@ impl Mmu {
         for _ in 0..cycles {
             if self.reload_in > 0 {
                 self.reload_in -= 1;
+                if self.reload_in == 1 {
+                    // IF is requested one cycle before the TMA copy
+                    // lands (rapid_toggle's BC assertion pins this
+                    // phase; the copy itself follows on the next tick).
+                    self.io[0x0F] |= 0x04;
+                }
                 if self.reload_in == 0 {
                     self.io[0x05] = self.io[0x06];
-                    self.io[0x0F] |= 0x04;
                 }
             }
             self.sys = self.sys.wrapping_add(1);

@@ -85,12 +85,13 @@ fn tac_select_change_and_disable_tick_when_bit_set() {
     assert_eq!(m.read(0xFF05), 0x22, "disabling with bit set ticks");
 }
 
-/// Overflow: TIMA reads $00 for one M-cycle, then TMA is copied and IF
-/// bit 2 is set. Select 10 watches bit 5: first falling edge at sys=64
-/// after a DIV reset. In this instruction-boundary accounting the
-/// reload lands on the 5th cycle after the overflow cycle (the
-/// Mooneye `tima_reload` / `*_write_reloading` probes pin exactly
-/// this boundary).
+/// Overflow: TIMA reads $00 while the reload is pending, then TMA is
+/// copied. Select 10 watches bit 5: first falling edge at sys=64
+/// after a DIV reset. The copy lands 5 ticks after the overflow tick
+/// and IF is requested one tick before the copy (the Mooneye
+/// `tima_reload` / `*_write_reloading` / `rapid_toggle` probes pin
+/// exactly this boundary, with timer accesses now deferred to their
+/// M-cycle).
 #[test]
 fn overflow_reloads_tma_one_m_cycle_late() {
     let mut m = mmu();
@@ -102,12 +103,14 @@ fn overflow_reloads_tma_one_m_cycle_late() {
     assert_eq!(m.read(0xFF05), 0xFF, "no falling edge yet");
     m.tick(4); // falling edge at sys=64: overflow
     assert_eq!(m.read(0xFF05), 0x00, "TIMA is $00 during the reload delay");
-    assert_eq!(m.read(0xFF0F) & 0x04, 0, "IF not set yet");
-    m.tick(4); // still in the delay window
+    m.tick(3); // still in the delay window
     assert_eq!(m.read(0xFF05), 0x00, "TIMA still $00");
-    m.tick(1); // the reload boundary
+    assert_eq!(m.read(0xFF0F) & 0x04, 0, "IF not set yet");
+    m.tick(1); // 4th tick: IF requested, copy still pending
+    assert_eq!(m.read(0xFF05), 0x00, "TMA copy not landed yet");
+    assert_ne!(m.read(0xFF0F) & 0x04, 0, "IF bit 2 set one tick early");
+    m.tick(1); // the copy lands, 5 ticks after the overflow
     assert_eq!(m.read(0xFF05), 0x23, "TMA copied after the delay");
-    assert_ne!(m.read(0xFF0F) & 0x04, 0, "IF bit 2 set after the delay");
 }
 
 /// Writing TIMA during the reload M-cycle is overwritten by the pending

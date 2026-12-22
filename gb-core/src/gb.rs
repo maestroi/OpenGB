@@ -148,14 +148,22 @@ impl Gb {
         }
         let t = self.cpu.exec_one(&mut self.mmu);
         // DIV/TIMA advance exactly what this instruction used.
-        // Timer-register reads land one cycle into the instruction
-        // (see CpuState::pending_io_read).
-        if let Some(addr) = self.cpu.take_pending_io_read() {
-            self.mmu.tick_partial(1);
-            self.cpu.complete_io_read(&mut self.mmu, addr);
-            self.mmu.tick_partial(t.saturating_sub(1));
-        } else {
-            self.mmu.tick_partial(t);
+        // A deferred timer-register access lands on its M-cycle
+        // (last, or next-to-last for a read-modify-write's read):
+        // tick to it, complete it, then tick the remainder.
+        let mut elapsed: u32 = 0;
+        while let Some(p) = self.cpu.take_pending() {
+            let at = p.at.min(t);
+            if at > elapsed {
+                self.mmu.tick_partial(at - elapsed);
+                elapsed = at;
+            }
+            if let Some(next) = self.cpu.complete_pending(&mut self.mmu, p) {
+                self.cpu.queue_pending(next);
+            }
+        }
+        if elapsed < t {
+            self.mmu.tick_partial(t - elapsed);
         }
         self.send_serial();
         // EI delay: IME turns on only after the instruction that

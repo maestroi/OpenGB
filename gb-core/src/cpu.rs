@@ -24,9 +24,78 @@ pub struct CpuState {
     /// EI countdown: 2 just after EI, 1 after the next instruction, 0
     /// (IME on) after that one. DI/RETI reset it (see gb.rs).
     pub ei_delay: u8,
-    /// A timer-register read (LDH A,(a8) / LD A,(C)) deferred by gb.rs
-    /// by one cycle, when the timer state is right.
-    pending_io_read: Option<u16>,
+    /// A data access to a timer register ($FF04–$FF07) deferred by
+    /// gb.rs: Blargg's mem_timing requires a read/write-only instruction
+    /// to access on its last M-cycle and a read-modify-write to read
+    /// next-to-last and write last (see `PendingAccess`).
+    pending: Option<PendingAccess>,
+}
+
+/// A memory access deferred until `at` cycles into the instruction
+/// that set it (gb.rs ticks to `at`, completes it, then ticks the
+/// rest). Only timer-register accesses are deferred; every other
+/// access still happens inside `exec_one`.
+#[derive(Clone, Copy)]
+pub struct PendingAccess {
+    pub at: u32,
+    pub kind: PendingKind,
+}
+
+#[derive(Clone, Copy)]
+pub enum PendingKind {
+    ReadA {
+        addr: u16,
+    },
+    ReadAInc {
+        addr: u16,
+        delta: i8,
+    },
+    ReadR {
+        addr: u16,
+        r: u8,
+    },
+    Alu {
+        addr: u16,
+        op: u8,
+    },
+    Bit {
+        addr: u16,
+        op: u8,
+    },
+    ModifyRead {
+        addr: u16,
+        op: u8,
+        write_at: u32,
+        cb: bool,
+    },
+    Write {
+        addr: u16,
+        value: u8,
+    },
+    WriteInc {
+        addr: u16,
+        value: u8,
+        delta: i8,
+    },
+    ModifyWrite {
+        addr: u16,
+        value: u8,
+    },
+}
+
+fn is_timer(addr: u16) -> bool {
+    (0xFF04..=0xFF07).contains(&addr)
+}
+
+/// Cycle a write lands, counting from the instruction start: the
+/// first cycle of the last M-cycle, except TMA writes which land one
+/// cycle earlier (the tma_write_reloading probe pins that).
+fn write_at(total: u32, addr: u16) -> u32 {
+    if addr == 0xFF06 {
+        total - 5
+    } else {
+        total - 4
+    }
 }
 
 impl Default for CpuState {
@@ -51,19 +120,101 @@ impl CpuState {
             ime: false,
             halted: false,
             ei_delay: 0,
-            pending_io_read: None,
+            pending: None,
         }
     }
 
-    /// Take a deferred timer-register read, if the last instruction set
-    /// one (gb.rs performs it one cycle into the instruction).
-    pub fn take_pending_io_read(&mut self) -> Option<u16> {
-        self.pending_io_read.take()
+    /// Take a deferred access, if the last instruction set one (gb.rs
+    /// ticks to its `at` cycle, then completes it).
+    pub fn take_pending(&mut self) -> Option<PendingAccess> {
+        self.pending.take()
     }
 
-    /// Perform a deferred timer-register read: A gets the value now.
-    pub fn complete_io_read(&mut self, m: &mut Mmu, addr: u16) {
-        self.a = m.read(addr);
+    /// Queue a follow-up access (a read-modify-write's write-back).
+    pub fn queue_pending(&mut self, p: PendingAccess) {
+        self.pending = Some(p);
+    }
+
+    /// Perform a deferred access now; returns the follow-up access for
+    /// a read-modify-write (its write-back), if any.
+    pub fn complete_pending(&mut self, m: &mut Mmu, p: PendingAccess) -> Option<PendingAccess> {
+        match p.kind {
+            PendingKind::ReadA { addr } => self.a = m.read(addr),
+            PendingKind::ReadAInc { addr, delta } => {
+                let v = m.read(addr);
+                let hl = self.hl().wrapping_add(delta as i16 as u16);
+                self.set_pair(2, hl);
+                self.a = v;
+            }
+            PendingKind::ReadR { addr, r } => {
+                let v = m.read(addr);
+                self.set_r(m, r, v);
+            }
+            PendingKind::Alu { addr, op } => {
+                let src = m.read(addr);
+                self.apply_alu(op, src);
+            }
+            PendingKind::Bit { addr, op } => {
+                let v = m.read(addr);
+                let set = shifts::bit(v, (op >> 3) & 7);
+                self.set_f(!set, false, true, self.cf());
+            }
+            PendingKind::ModifyRead {
+                addr,
+                op,
+                write_at,
+                cb,
+            } => {
+                let v = m.read(addr);
+                let new = if cb {
+                    if (op >> 3) >= 16 {
+                        // RES / SET: no flags change.
+                        let b = (op >> 3) & 7;
+                        if (op >> 3) < 24 {
+                            shifts::res(v, b)
+                        } else {
+                            shifts::set(v, b)
+                        }
+                    } else {
+                        let cin = self.cf();
+                        let (r, c) = match op >> 3 {
+                            0 => shifts::rlc(v),
+                            1 => shifts::rrc(v),
+                            2 => shifts::rl(v, cin),
+                            3 => shifts::rr(v, cin),
+                            4 => shifts::sla(v),
+                            5 => shifts::sra(v),
+                            6 => (shifts::swap(v), false),
+                            _ => shifts::srl(v),
+                        };
+                        self.set_f(r == 0, false, false, c);
+                        r
+                    }
+                } else if op == 0x34 {
+                    let (r, fl) = alu::inc8(v);
+                    let c = self.cf();
+                    self.set_f(r == 0, false, fl & 0x20 != 0, c);
+                    r
+                } else {
+                    let (r, fl) = alu::dec8(v);
+                    let c = self.cf();
+                    self.set_f(r == 0, true, fl & 0x20 != 0, c);
+                    r
+                };
+                return Some(PendingAccess {
+                    at: write_at,
+                    kind: PendingKind::ModifyWrite { addr, value: new },
+                });
+            }
+            PendingKind::Write { addr, value } => m.write(addr, value),
+            PendingKind::WriteInc { addr, value, delta } => {
+                m.write(addr, value);
+                let hl = self.hl().wrapping_add(delta as i16 as u16);
+                self.set_pair(2, hl);
+            }
+            PendingKind::ModifyWrite { addr, value } => m.write(addr, value),
+        }
+        None
     }
 
     fn bc(&self) -> u16 {
@@ -199,15 +350,37 @@ impl CpuState {
 
     /// ALU op 0x80–0xBF: group = bits 5-3, source register = bits 2-0.
     fn alu_op(&mut self, m: &mut Mmu, op: u8) -> u32 {
+        if (op & 7) == 6 && is_timer(self.hl()) {
+            // Read on the last M-cycle (mem_timing); apply on completion.
+            self.pending = Some(PendingAccess {
+                at: 7,
+                kind: PendingKind::Alu {
+                    addr: self.hl(),
+                    op,
+                },
+            });
+            return 8;
+        }
         let src = self.get_r(m, op & 7);
+        self.apply_alu(op, src);
+        if (op & 7) == 6 {
+            8
+        } else {
+            4
+        }
+    }
+
+    /// Apply an ALU op with a known source value (flags as before).
+    fn apply_alu(&mut self, op: u8, src: u8) {
         let a = self.a;
+        let cf = self.cf();
         let (r, fl, co) = match (op >> 3) & 7 {
             0 => {
                 let (r, f) = alu::add8(a, src);
                 (r, f, f & 0x10 != 0)
             }
             1 => {
-                let (r, f) = alu::adc8(a, src, self.cf());
+                let (r, f) = alu::adc8(a, src, cf);
                 (r, f, f & 0x10 != 0)
             }
             2 => {
@@ -215,7 +388,7 @@ impl CpuState {
                 (r, f, f & 0x10 != 0)
             }
             3 => {
-                let (r, f) = alu::sbc8(a, src, self.cf());
+                let (r, f) = alu::sbc8(a, src, cf);
                 (r, f, f & 0x10 != 0)
             }
             4 => {
@@ -236,7 +409,6 @@ impl CpuState {
             }
         };
         self.a = r;
-        // Z: from the helper (CP's Z is A==operand, not A==0); others r==0.
         let z = if (op >> 3) & 7 == 7 {
             fl & 0x80 != 0
         } else {
@@ -250,11 +422,6 @@ impl CpuState {
             co
         };
         self.set_f(z, n, h, c);
-        if (op & 7) == 6 {
-            8
-        } else {
-            4
-        }
     }
 
     /// Execute one instruction; returns cycles consumed.
@@ -269,7 +436,17 @@ impl CpuState {
             }
             0x02 => {
                 let v = self.a;
-                m.write(self.bc(), v);
+                if is_timer(self.bc()) {
+                    self.pending = Some(PendingAccess {
+                        at: write_at(8, self.bc()),
+                        kind: PendingKind::Write {
+                            addr: self.bc(),
+                            value: v,
+                        },
+                    });
+                } else {
+                    m.write(self.bc(), v);
+                }
                 8
             }
             0x06 | 0x0E | 0x16 | 0x1E | 0x26 | 0x2E | 0x3E => {
@@ -281,22 +458,54 @@ impl CpuState {
             0x36 => {
                 // LD (HL),n: the memory write makes it 12 (Blargg's table)
                 let v = self.fetch8(m);
-                self.set_r(m, 6, v);
+                if is_timer(self.hl()) {
+                    self.pending = Some(PendingAccess {
+                        at: write_at(12, self.hl()),
+                        kind: PendingKind::Write {
+                            addr: self.hl(),
+                            value: v,
+                        },
+                    });
+                } else {
+                    self.set_r(m, 6, v);
+                }
                 12
             }
             0x0A => {
-                let v = m.read(self.bc());
-                self.a = v;
+                if is_timer(self.bc()) {
+                    self.pending = Some(PendingAccess {
+                        at: 7,
+                        kind: PendingKind::ReadA { addr: self.bc() },
+                    });
+                } else {
+                    self.a = m.read(self.bc());
+                }
                 8
             }
             0x12 => {
                 let v = self.a;
-                m.write(self.de(), v);
+                if is_timer(self.de()) {
+                    self.pending = Some(PendingAccess {
+                        at: write_at(8, self.de()),
+                        kind: PendingKind::Write {
+                            addr: self.de(),
+                            value: v,
+                        },
+                    });
+                } else {
+                    m.write(self.de(), v);
+                }
                 8
             }
             0x1A => {
-                let v = m.read(self.de());
-                self.a = v;
+                if is_timer(self.de()) {
+                    self.pending = Some(PendingAccess {
+                        at: 7,
+                        kind: PendingKind::ReadA { addr: self.de() },
+                    });
+                } else {
+                    self.a = m.read(self.de());
+                }
                 8
             }
             0x03 | 0x0B | 0x13 | 0x1B | 0x23 | 0x2B | 0x33 | 0x3B => {
@@ -312,6 +521,19 @@ impl CpuState {
             }
             0x04 | 0x0C | 0x14 | 0x1C | 0x24 | 0x2C | 0x34 | 0x3C => {
                 let i = (op >> 3) & 7;
+                if i == 6 && is_timer(self.hl()) {
+                    // Read next-to-last M-cycle, write last.
+                    self.pending = Some(PendingAccess {
+                        at: 4,
+                        kind: PendingKind::ModifyRead {
+                            addr: self.hl(),
+                            op,
+                            write_at: 8,
+                            cb: false,
+                        },
+                    });
+                    return 12;
+                }
                 let v = self.get_r(m, i);
                 let (r, fl) = alu::inc8(v);
                 self.set_r(m, i, r);
@@ -325,6 +547,18 @@ impl CpuState {
             }
             0x05 | 0x0D | 0x15 | 0x1D | 0x25 | 0x2D | 0x35 | 0x3D => {
                 let i = (op >> 3) & 7;
+                if i == 6 && is_timer(self.hl()) {
+                    self.pending = Some(PendingAccess {
+                        at: 4,
+                        kind: PendingKind::ModifyRead {
+                            addr: self.hl(),
+                            op,
+                            write_at: 8,
+                            cb: false,
+                        },
+                    });
+                    return 12;
+                }
                 let v = self.get_r(m, i);
                 let (r, fl) = alu::dec8(v);
                 self.set_r(m, i, r);
@@ -358,28 +592,67 @@ impl CpuState {
             0x38 => self.jr(m, self.cf()),
             0x22 => {
                 let hl = self.hl();
-                m.write(hl, self.a);
-                self.set_pair(2, hl.wrapping_add(1));
+                if is_timer(hl) {
+                    self.pending = Some(PendingAccess {
+                        at: write_at(8, hl),
+                        kind: PendingKind::WriteInc {
+                            addr: hl,
+                            value: self.a,
+                            delta: 1,
+                        },
+                    });
+                } else {
+                    m.write(hl, self.a);
+                    self.set_pair(2, hl.wrapping_add(1));
+                }
                 8
             }
             0x32 => {
                 let hl = self.hl();
-                m.write(hl, self.a);
-                self.set_pair(2, hl.wrapping_sub(1));
+                if is_timer(hl) {
+                    self.pending = Some(PendingAccess {
+                        at: write_at(8, hl),
+                        kind: PendingKind::WriteInc {
+                            addr: hl,
+                            value: self.a,
+                            delta: -1,
+                        },
+                    });
+                } else {
+                    m.write(hl, self.a);
+                    self.set_pair(2, hl.wrapping_sub(1));
+                }
                 8
             }
             0x2A => {
                 let hl = self.hl();
-                let v = m.read(hl);
-                self.set_pair(2, hl.wrapping_add(1));
-                self.a = v;
+                if is_timer(hl) {
+                    self.pending = Some(PendingAccess {
+                        at: 7,
+                        kind: PendingKind::ReadAInc { addr: hl, delta: 1 },
+                    });
+                } else {
+                    let v = m.read(hl);
+                    self.set_pair(2, hl.wrapping_add(1));
+                    self.a = v;
+                }
                 8
             }
             0x3A => {
                 let hl = self.hl();
-                let v = m.read(hl);
-                self.set_pair(2, hl.wrapping_sub(1));
-                self.a = v;
+                if is_timer(hl) {
+                    self.pending = Some(PendingAccess {
+                        at: 7,
+                        kind: PendingKind::ReadAInc {
+                            addr: hl,
+                            delta: -1,
+                        },
+                    });
+                } else {
+                    let v = m.read(hl);
+                    self.set_pair(2, hl.wrapping_sub(1));
+                    self.a = v;
+                }
                 8
             }
             0x27 => {
@@ -406,8 +679,26 @@ impl CpuState {
                 // A (HL) operand on either side costs 4 more cycles (Blargg's
                 // table: LD [HL],r and LD r,[HL] = 8).
                 let dst = (op >> 3) & 7;
-                let src = self.get_r(m, op & 7);
-                self.set_r(m, dst, src);
+                if dst == 6 && (op & 7) != 6 && is_timer(self.hl()) {
+                    self.pending = Some(PendingAccess {
+                        at: write_at(8, self.hl()),
+                        kind: PendingKind::Write {
+                            addr: self.hl(),
+                            value: self.get_r(m, op & 7),
+                        },
+                    });
+                } else if (op & 7) == 6 && dst != 6 && is_timer(self.hl()) {
+                    self.pending = Some(PendingAccess {
+                        at: 7,
+                        kind: PendingKind::ReadR {
+                            addr: self.hl(),
+                            r: dst,
+                        },
+                    });
+                } else {
+                    let src = self.get_r(m, op & 7);
+                    self.set_r(m, dst, src);
+                }
                 if dst == 6 || (op & 7) == 6 {
                     8
                 } else {
@@ -554,32 +845,59 @@ impl CpuState {
             0xE0 => {
                 // LDH (a8),A: 12 (Blargg's table: 3 M-cycles)
                 let n = self.fetch8(m);
-                let v = self.a;
-                m.write(0xFF00 | n as u16, v);
+                let addr = 0xFF00 | n as u16;
+                if is_timer(addr) {
+                    self.pending = Some(PendingAccess {
+                        at: write_at(12, addr),
+                        kind: PendingKind::Write {
+                            addr,
+                            value: self.a,
+                        },
+                    });
+                } else {
+                    m.write(addr, self.a);
+                }
                 12
             }
             0xF0 => {
-                // LDH A,(a8): 12 (Blargg's table: 3 M-cycles). Timer
-                // registers read one cycle into the instruction.
+                // LDH A,(a8): 12 (Blargg's table: 3 M-cycles).
                 let n = self.fetch8(m);
                 let addr = 0xFF00 | n as u16;
-                if (0x04..=0x07).contains(&(n as usize)) {
-                    self.pending_io_read = Some(addr);
+                if is_timer(addr) || addr == 0xFF0F {
+                    // IF reads defer like timer reads: instr_timing's
+                    // init_timer reads IF right after a TIMA write and
+                    // the overflow lands inside the read instruction.
+                    self.pending = Some(PendingAccess {
+                        at: 11,
+                        kind: PendingKind::ReadA { addr },
+                    });
                 } else {
                     self.a = m.read(addr);
                 }
                 12
             }
             0xE2 => {
-                let v = self.a;
-                m.write(0xFF00 | self.c as u16, v);
+                let addr = 0xFF00 | self.c as u16;
+                if is_timer(addr) {
+                    self.pending = Some(PendingAccess {
+                        at: write_at(8, addr),
+                        kind: PendingKind::Write {
+                            addr,
+                            value: self.a,
+                        },
+                    });
+                } else {
+                    m.write(addr, self.a);
+                }
                 8
             }
             0xF2 => {
-                // LD A,(C): timer registers read one cycle in.
                 let addr = 0xFF00 | self.c as u16;
-                if (0x04..=0x07).contains(&(self.c as usize)) {
-                    self.pending_io_read = Some(addr);
+                if is_timer(addr) || addr == 0xFF0F {
+                    self.pending = Some(PendingAccess {
+                        at: 7,
+                        kind: PendingKind::ReadA { addr },
+                    });
                 } else {
                     self.a = m.read(addr);
                 }
@@ -598,14 +916,29 @@ impl CpuState {
             }
             0xEA => {
                 let a = self.fetch16(m);
-                let v = self.a;
-                m.write(a, v);
+                if is_timer(a) {
+                    self.pending = Some(PendingAccess {
+                        at: write_at(16, a),
+                        kind: PendingKind::Write {
+                            addr: a,
+                            value: self.a,
+                        },
+                    });
+                } else {
+                    m.write(a, self.a);
+                }
                 16
             }
             0xFA => {
                 let a = self.fetch16(m);
-                let v = m.read(a);
-                self.a = v;
+                if is_timer(a) {
+                    self.pending = Some(PendingAccess {
+                        at: 15,
+                        kind: PendingKind::ReadA { addr: a },
+                    });
+                } else {
+                    self.a = m.read(a);
+                }
                 16
             }
             0xF3 => {
@@ -680,6 +1013,31 @@ impl CpuState {
         let i = op & 7;
         // (HL) forms: rotates/RES/SET = 16 (4 M-cycles, Blargg's table)
         let hl_cycles = if i == 6 { 16 } else { 8 };
+        if i == 6 && is_timer(self.hl()) && (op >> 3) < 16 {
+            // Read-modify-write: read next-to-last M-cycle, write last.
+            self.pending = Some(PendingAccess {
+                at: 8,
+                kind: PendingKind::ModifyRead {
+                    addr: self.hl(),
+                    op,
+                    write_at: 12,
+                    cb: true,
+                },
+            });
+            return 16;
+        }
+        if i == 6 && is_timer(self.hl()) && (op >> 3) >= 16 {
+            self.pending = Some(PendingAccess {
+                at: 8,
+                kind: PendingKind::ModifyRead {
+                    addr: self.hl(),
+                    op,
+                    write_at: 12,
+                    cb: true,
+                },
+            });
+            return 16;
+        }
         match op >> 3 {
             0..=7 => {
                 // 0 RLC, 1 RRC, 2 RL, 3 RR, 4 SLA, 5 SRA, 6 SWAP, 7 SRL
@@ -706,6 +1064,16 @@ impl CpuState {
             }
             8..=15 => {
                 // BIT b,r
+                if i == 6 && is_timer(self.hl()) {
+                    self.pending = Some(PendingAccess {
+                        at: 11,
+                        kind: PendingKind::Bit {
+                            addr: self.hl(),
+                            op,
+                        },
+                    });
+                    return 12;
+                }
                 let b = (op >> 3) & 7;
                 let v = self.get_r(m, i);
                 let set = shifts::bit(v, b);
