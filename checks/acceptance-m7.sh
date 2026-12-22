@@ -1,7 +1,9 @@
 #!/bin/sh
 # acceptance-m7.sh — ACCEPTANCE M7: Tobu Tobu Girl playable. --info prints
-# TOBU / MBC1+RAM+BATTERY / 256 KiB; a 600-frame headless screenshot is
+# TOBU / MBC1+RAM+BATTERY / 256 KiB; a 1916-frame headless screenshot is
 # pixel-identical to screenshot1.bmp from REFERENCES.md after png.py grey
+# (1916 is the reference's phase: the title scene appears at ~1515 frames
+# and its cat sprite drifts left ~1px per 4 frames; 600 frames is the logo)
 # (that reference is 160x144 in the DMG colour palette, the headless
 # screenshot is 0/85/170/255 grayscale — grey maps each colour to the
 # nearest shade, independent png.py compare); a scripted terminal play starts the game and a Right press
@@ -31,7 +33,7 @@ BIN=target/release/opengb
 
 curl -fsSL -o /tmp/opencode/tobu-ref.bmp \
     https://raw.githubusercontent.com/gbdev/database/master/entries/tobutobugirl/screenshot1.bmp
-"$BIN" --headless --frames 600 --screenshot "$EVID/acceptance-m7.png" roms/tobu.gb
+"$BIN" --headless --frames 1916 --screenshot "$EVID/acceptance-m7.png" roms/tobu.gb
 python3 -c "from PIL import Image; Image.open('/tmp/opencode/tobu-ref.bmp').convert('RGB').save('$EVID/acceptance-m7.ref.png')"
 rm -f "$EVID/acceptance-m7.ref-grey.png"
 python3 checks/png.py grey "$EVID/acceptance-m7.ref.png" "$EVID/acceptance-m7.ref-grey.png" \
@@ -39,7 +41,7 @@ python3 checks/png.py grey "$EVID/acceptance-m7.ref.png" "$EVID/acceptance-m7.re
 python3 checks/png.py cmp "$EVID/acceptance-m7.png" "$EVID/acceptance-m7.ref-grey.png" | grep -q '^identical' \
     || { echo "m7: screenshot differs from screenshot1.bmp"; exit 1; }
 
-printf 'wait TOBU\nsleep 4\nkey Enter\nsleep 2\nkey Enter\nsleep 2\nscreen /tmp/opencode/m7.start.txt\nkey Right\nsleep 1\nscreen /tmp/opencode/m7.right.txt\nkey q\nended\n' \
+printf 'sleep 32\nkey Enter\nsleep 2\nkey Enter\nsleep 2\nscreen /tmp/opencode/m7.start.txt\nkey Right\nsleep 1\nscreen /tmp/opencode/m7.right.txt\nkey q\nended\n' \
     | openloop play --size 160x80 -- "$BIN" roms/tobu.gb >/dev/null
 cmp -s /tmp/opencode/m7.start.txt /tmp/opencode/m7.right.txt \
     && { echo "m7: Right press changed nothing on screen"; exit 1; }
