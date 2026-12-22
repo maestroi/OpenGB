@@ -112,6 +112,25 @@ impl Mmu {
         }
     }
 
+    /// The raw cartridge-RAM backing store ($A000–$BFFF window, all
+    /// RAM banks, header $0149 size) — the byte-for-byte image a
+    /// `.sav` file holds (M5).
+    pub fn cart_ram(&self) -> &[u8] {
+        &self.ram
+    }
+
+    /// Replace the cartridge RAM with a saved image. Only an exact
+    /// size match (header $0149) is accepted: a wrong-size image
+    /// leaves the RAM untouched and returns false, so the caller can
+    /// warn and start fresh instead of panicking (M5).
+    pub fn set_cart_ram(&mut self, data: &[u8]) -> bool {
+        if data.len() != self.ram.len() {
+            return false;
+        }
+        self.ram.copy_from_slice(data);
+        true
+    }
+
     /// M7a log mode (GOAL "Gameboy Doctor"): "Its logs assume LY ($FF44)
     /// always reads $90: in `--log` mode only, LY reads $90." The real LY
     /// keeps advancing in the PPU; only reads see $90. The reference

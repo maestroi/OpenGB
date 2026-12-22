@@ -1,5 +1,5 @@
-M4 Timer DMA interrupts timing
-./checks/acceptance-m4.sh -> m4: ok (rc 0)
-Blargg mem_timing.gb --headless --serial: 01:ok 02:ok 03:ok / Passed all tests
-Mooneye acceptance/timer/*.gb -> 13 PASS; DMA/interrupt 14-ROM set -> 14 PASS
-./verify.sh -> verify.sh: all checks passed.
+M5 Battery saves survive restart
+- ./checks/acceptance-m5.sh -> m5: ok (rc 0)
+  (Renegade Rush 8192-byte .sav, $03 32768-byte .sav, wrong-size one warning + rewrite, non-battery no .sav)
+- cargo test -q -p gb-core --test battery_ram -p opengb --test battery_sav -> 3 + 3 passed
+- ./verify.sh -> verify.sh: all checks passed. (rc 0)

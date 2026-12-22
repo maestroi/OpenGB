@@ -11,7 +11,7 @@ use std::{env, fs, process};
 use gb_core::cartridge::Cartridge;
 use gb_core::cpu::CpuState;
 use gb_core::gb::{Gb, Observer, CYCLES_PER_FRAME};
-use opengb::term;
+use opengb::{battery, term};
 
 fn die(msg: &str) -> ! {
     eprintln!("opengb: {msg}");
@@ -40,7 +40,7 @@ fn print_info(cart: &Cartridge) {
 /// drawable layout (no size, or under 1×2) gets one line (exit 0 —
 /// checks/m4.sh's small-terminal gate drives the scaled path through
 /// `openloop play ... ended`).
-fn run_terminal(cart: &Cartridge) {
+fn run_terminal(cart: &Cartridge, save: Option<battery::LoadedSave>) {
     match crossterm::terminal::size() {
         Ok((cols, rows)) if cols >= 1 && rows >= 2 => {
             // The size can come from a terminfo fallback with no terminal
@@ -51,7 +51,7 @@ fn run_terminal(cart: &Cartridge) {
                 .open("/dev/tty")
                 .is_ok()
             {
-                term::run(cart, cols, rows)
+                term::run(cart, cols, rows, save)
                     .unwrap_or_else(|e| die(&format!("terminal failed: {e}")));
             }
             too_small(None);
@@ -198,10 +198,14 @@ fn main() {
         return;
     }
     if !headless {
-        run_terminal(&cart);
+        run_terminal(&cart, battery::load(&cart, std::path::Path::new(&rom_path)));
         return;
     }
+    let save = battery::load(&cart, std::path::Path::new(&rom_path));
     let mut gb = Gb::new(&cart);
+    if let Some(initial) = save.as_ref().and_then(|s| s.initial.as_ref()) {
+        let _ = gb.load_cart_ram(initial); // size already checked by battery::load
+    }
     if log_path.is_some() || serial {
         // M7a `--log`: Gameboy Doctor lines (LY reads $90 in log mode only);
         // `--serial` streams through the same observer, so the take_serial
@@ -236,6 +240,11 @@ fn main() {
             .map(|&s| term::SHADES[(s & 3) as usize].0)
             .collect()
     });
+    // M5: battery saves are written when the headless run ends.
+    if let Some(s) = &save {
+        battery::save(&s.path, gb.cart_ram())
+            .unwrap_or_else(|e| die(&format!("cannot write {}: {e}", s.path.display())));
+    }
     drop(gb); // flushes the log file before anything else can exit the process
     if let (Some(path), Some(pixels)) = (screenshot, pixels) {
         let file =

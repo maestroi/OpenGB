@@ -35,8 +35,8 @@ use gb_core::cartridge::Cartridge;
 use gb_core::gb::{Gb, CYCLES_PER_FRAME};
 use gb_core::mmu::{BTN_A, BTN_B, BTN_DOWN, BTN_LEFT, BTN_RIGHT, BTN_SELECT, BTN_START, BTN_UP};
 
-use crate::graphics;
 pub use crate::graphics::SHADES;
+use crate::{battery, graphics};
 
 /// Integer-scale layout (T2 reopen): the largest picture that fits at a
 /// whole-number scale — s ∈ {1,2,4,8}, each dividing 160 and 72 evenly, so
@@ -309,7 +309,12 @@ fn pad_row(row: &mut String) {
 /// was — alternate screen left, raw mode off — even on panic or error.
 /// cols×rows is the terminal window the picture scales to (T2); main.rs has
 /// already refused sizes with no drawable layout.
-pub fn run(cart: &Cartridge, cols: u16, rows: u16) -> io::Result<()> {
+pub fn run(
+    cart: &Cartridge,
+    cols: u16,
+    rows: u16,
+    save: Option<battery::LoadedSave>,
+) -> io::Result<()> {
     terminal::enable_raw_mode()?;
     let mut out = io::stdout();
     queue!(out, EnterAlternateScreen, Clear(ClearType::All), Hide)?;
@@ -320,10 +325,12 @@ pub fn run(cart: &Cartridge, cols: u16, rows: u16) -> io::Result<()> {
     // Reporting — graphics.rs), the picture goes out as real pixels; every
     // other terminal keeps the half-block path below, untouched.
     match graphics::detect() {
-        Some(graphics::Backend::Kitty(w, h)) => play_kitty(cart, &mut out, (w, h), cols, rows),
-        Some(graphics::Backend::Sixel) => play_sixel(cart, &mut out, cols, rows),
-        Some(graphics::Backend::ITerm) => play_iterm(cart, &mut out),
-        None => play(cart, &mut out, cols, rows),
+        Some(graphics::Backend::Kitty(w, h)) => {
+            play_kitty(cart, &mut out, (w, h), cols, rows, save)
+        }
+        Some(graphics::Backend::Sixel) => play_sixel(cart, &mut out, cols, rows, save),
+        Some(graphics::Backend::ITerm) => play_iterm(cart, &mut out, save),
+        None => play(cart, &mut out, cols, rows, save),
     }
 }
 
@@ -340,8 +347,26 @@ impl Drop for Restore {
 /// The play loop: input, one Game Boy frame, one redraw, paced at the
 /// console's own 59.73 frames/s (CYCLES_PER_FRAME / 4.194304 MHz). `draw`
 /// paints the framebuffer; Ok(false) stops the loop.
-fn play_loop(cart: &Cartridge, mut draw: impl FnMut(&[u8]) -> io::Result<bool>) -> io::Result<()> {
+/// The play loop wrapper: installs the loaded battery save (M5),
+/// runs the loop, then writes the raw cartridge RAM back to the
+/// `.sav` on quit — on every exit path, including a draw error.
+fn play_loop(
+    cart: &Cartridge,
+    draw: impl FnMut(&[u8]) -> io::Result<bool>,
+    save: Option<battery::LoadedSave>,
+) -> io::Result<()> {
     let mut gb = Gb::new(cart);
+    if let Some(initial) = save.as_ref().and_then(|s| s.initial.as_ref()) {
+        let _ = gb.load_cart_ram(initial); // size already checked by battery::load
+    }
+    let result = play_loop_inner(&mut gb, draw);
+    if let Some(s) = &save {
+        let _ = battery::save(&s.path, gb.cart_ram());
+    }
+    result
+}
+
+fn play_loop_inner(gb: &mut Gb, mut draw: impl FnMut(&[u8]) -> io::Result<bool>) -> io::Result<()> {
     let frame_dur = Duration::from_secs_f64(CYCLES_PER_FRAME as f64 / 4_194_304.0);
     let mut next = Instant::now() + frame_dur;
     let mut buttons: u8 = 0;
@@ -401,28 +426,38 @@ fn play_loop(cart: &Cartridge, mut draw: impl FnMut(&[u8]) -> io::Result<bool>) 
 /// until the window is mapped, and a later resize never reached a size that
 /// was captured only at startup — the picture then stayed inside that first
 /// rectangle while the rest of the window stayed black.
-fn play(cart: &Cartridge, out: &mut Stdout, cols: u16, rows: u16) -> io::Result<()> {
+fn play(
+    cart: &Cartridge,
+    out: &mut Stdout,
+    cols: u16,
+    rows: u16,
+    save: Option<battery::LoadedSave>,
+) -> io::Result<()> {
     let title = cart.title().to_string();
     let mut cols = cols;
     let mut rows = rows;
-    play_loop(cart, |frame| {
-        if let Ok((c, r)) = terminal::size() {
-            if c >= 1 && r >= 2 && (c, r) != (cols, rows) {
-                cols = c;
-                rows = r;
-                queue!(out, Clear(ClearType::All))?;
+    play_loop(
+        cart,
+        |frame| {
+            if let Ok((c, r)) = terminal::size() {
+                if c >= 1 && r >= 2 && (c, r) != (cols, rows) {
+                    cols = c;
+                    rows = r;
+                    queue!(out, Clear(ClearType::All))?;
+                }
             }
-        }
-        match screen_text_sized(frame, &title, cols, rows) {
-            Some(text) => {
-                out.write_all(text.as_bytes())?;
-                out.flush()?;
-                Ok(true)
+            match screen_text_sized(frame, &title, cols, rows) {
+                Some(text) => {
+                    out.write_all(text.as_bytes())?;
+                    out.flush()?;
+                    Ok(true)
+                }
+                // main.rs refuses sizes without a layout before the loop starts.
+                None => Ok(false),
             }
-            // main.rs refuses sizes without a layout before the loop starts.
-            None => Ok(false),
-        }
-    })
+        },
+        save,
+    )
 }
 
 /// The graphics play loop (T3): the framebuffer as real pixels via the kitty
@@ -441,6 +476,7 @@ fn play_kitty(
     win: (u32, u32),
     cols: u16,
     rows: u16,
+    save: Option<battery::LoadedSave>,
 ) -> io::Result<()> {
     let scale = ((win.0 / 160).min(win.1 / 144)).max(1) as usize;
     let title = cart.title().to_string();
@@ -449,49 +485,71 @@ fn play_kitty(
         (picture_rows < rows as usize).then(|| status_text(&title, cols))
     });
     let mut img = 0usize;
-    play_loop(cart, |frame| {
-        let id = graphics::IMG_IDS[img];
-        out.write_all(&graphics::apc_delete(id))?;
-        out.write_all(b"\x1b[H")?;
-        out.write_all(&graphics::apc_frame(frame, scale, id))?;
-        if let Some(st) = &status {
-            out.write_all(st.as_bytes())?;
-        }
-        out.flush()?;
-        img = (img + 1) % graphics::IMG_IDS.len();
-        Ok(true)
-    })
+    play_loop(
+        cart,
+        |frame| {
+            let id = graphics::IMG_IDS[img];
+            out.write_all(&graphics::apc_delete(id))?;
+            out.write_all(b"\x1b[H")?;
+            out.write_all(&graphics::apc_frame(frame, scale, id))?;
+            if let Some(st) = &status {
+                out.write_all(st.as_bytes())?;
+            }
+            out.flush()?;
+            img = (img + 1) % graphics::IMG_IDS.len();
+            Ok(true)
+        },
+        save,
+    )
 }
 
 /// The sixel play loop (T3): the framebuffer as a DCS sixel image per frame
 /// (graphics.rs), at native 160×144 — the picture stands alone, no status
 /// line (the image owns the grid).
-fn play_sixel(cart: &Cartridge, out: &mut Stdout, cols: u16, rows: u16) -> io::Result<()> {
+fn play_sixel(
+    cart: &Cartridge,
+    out: &mut Stdout,
+    cols: u16,
+    rows: u16,
+    save: Option<battery::LoadedSave>,
+) -> io::Result<()> {
     let scale = graphics::window_pixels()
         .map(|(w, h)| ((w / 160).min(h / 144)).max(1) as usize)
         .unwrap_or(1);
     let title = cart.title().to_string();
     let status = status_text(&title, cols);
     let _ = rows;
-    play_loop(cart, |frame| {
-        out.write_all(b"\x1b[H")?;
-        out.write_all(&graphics::sixel_frame(frame, scale))?;
-        out.write_all(b"\r\n")?;
-        out.write_all(status.as_bytes())?;
-        out.flush()?;
-        Ok(true)
-    })
+    play_loop(
+        cart,
+        |frame| {
+            out.write_all(b"\x1b[H")?;
+            out.write_all(&graphics::sixel_frame(frame, scale))?;
+            out.write_all(b"\r\n")?;
+            out.write_all(status.as_bytes())?;
+            out.flush()?;
+            Ok(true)
+        },
+        save,
+    )
 }
 
 /// The iTerm2 play loop (T3): the framebuffer as an OSC 1337;File= inline
 /// image per frame (graphics.rs), at native 160×144.
-fn play_iterm(cart: &Cartridge, out: &mut Stdout) -> io::Result<()> {
-    play_loop(cart, |frame| {
-        out.write_all(b"\x1b[H")?;
-        out.write_all(&graphics::iterm_frame(frame))?;
-        out.flush()?;
-        Ok(true)
-    })
+fn play_iterm(
+    cart: &Cartridge,
+    out: &mut Stdout,
+    save: Option<battery::LoadedSave>,
+) -> io::Result<()> {
+    play_loop(
+        cart,
+        |frame| {
+            out.write_all(b"\x1b[H")?;
+            out.write_all(&graphics::iterm_frame(frame))?;
+            out.flush()?;
+            Ok(true)
+        },
+        save,
+    )
 }
 
 /// Press or release one button (bit = BTN_*), remembering when it was held.

@@ -76,6 +76,17 @@ impl Gb {
         &mut self.mmu
     }
 
+    /// Load a saved cartridge-RAM image (M5): true on an exact
+    /// header-$0149 size match, false (RAM untouched) otherwise.
+    pub fn load_cart_ram(&mut self, data: &[u8]) -> bool {
+        self.mmu.set_cart_ram(data)
+    }
+
+    /// The raw cartridge-RAM image to write to a `.sav` file (M5).
+    pub fn cart_ram(&self) -> &[u8] {
+        self.mmu.cart_ram()
+    }
+
     /// Link-cable bytes the game sent since the last call (M5 serial out).
     pub fn take_serial(&mut self) -> Vec<u8> {
         self.mmu.take_serial()

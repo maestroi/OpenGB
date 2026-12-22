@@ -166,6 +166,14 @@ impl Cartridge {
         (self.rom_bytes, self.ram_bytes)
     }
 
+    /// Battery-backed cartridge RAM: the $0147 codes whose names end in
+    /// `+BATTERY` (Pan Docs "The Cartridge Header"): $03 MBC1+RAM+BATTERY,
+    /// $0F/$13 MBC3 with battery, $1B/$1E MBC5 with battery. Only these
+    /// write a `.sav` on quit and load one on start (GOAL.md).
+    pub fn has_battery(&self) -> bool {
+        matches!(self.type_byte, 0x03 | 0x0F | 0x13 | 0x1B | 0x1E)
+    }
+
     /// Header checksum at $014D over $0134–$014C matches.
     pub fn checksum_ok(&self) -> bool {
         self.checksum_ok
