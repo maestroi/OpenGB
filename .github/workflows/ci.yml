@@ -40,6 +40,11 @@ jobs:
         run: ./checks/acceptance-m2.sh
       - name: Outcome 2 — instr_timing passes over serial
         run: cargo run -q -p opengb -- --headless --serial test-roms/instr_timing/instr_timing.gb | tail -1 | grep -qx 'Passed'
+      # Blargg's mem_timing.gb: downloaded in CI from its REFERENCES.md URL
+      # (acceptance-m4.sh fetches it when missing, then asserts its own
+      # serial summary) — the timing outcome CI previously never ran.
+      - name: Outcome 2 — mem_timing passes over serial
+        run: ./checks/acceptance-m4.sh
       - name: Outcome 2 — Mooneye timer/DMA/interrupt acceptance passes
         run: |
           ./checks/fetch-mooneye.sh

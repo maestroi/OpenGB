@@ -1,9 +1,31 @@
 # Changelog
 
-All user-facing changes to gb-cli, newest first. The release workflow
+All user-facing changes to opengb, newest first. The release workflow
 (`.github/workflows/release.yml`) publishes the section under `## <version>`
 as the GitHub Release notes, and the pushed tag `v<version>` must match the
 version in the root `Cargo.toml`.
+
+## 0.2.0
+
+- **Cartridges**: MBC3 and MBC5 banking now run (in addition to ROM ONLY and
+  MBC1), including the RAM/battery variants (`MBC3+RAM+BATTERY`,
+  `MBC5+RAM+BATTERY`, …); `--info` prints the type by name. The MBC3 clock
+  registers hold what was written but are not emulated — they never tick.
+  Proven headless by Mooneye's `emulator-only/mbc1/` and `emulator-only/mbc5/`
+  suites.
+- **Battery saves**: a cartridge whose type ends in `+BATTERY` writes its
+  saved data to `<ROM name>.sav` next to the ROM on quit (and on the end of a
+  `--headless` run) and loads it on the next start; a missing `.sav` is a
+  fresh cartridge and a wrong-size one is a one-line warning, never a panic.
+- **Pause**: `p` pauses and resumes; while paused the status line says
+  `PAUSED` and the picture stays on screen.
+- **Timing**: the CPU, timer and OAM DMA timing now pass Blargg's
+  `mem_timing` (`Passed all tests` over serial) and Mooneye's acceptance
+  timer, DMA and interrupt suites, at the Game Boy's own speed without
+  drifting.
+- **CI**: CI runs the Mooneye zip and Blargg's `mem_timing.gb` headless,
+  downloaded in CI from their REFERENCES.md URLs, alongside the MBC Mooneye
+  suites.
 
 ## 0.1.0
 

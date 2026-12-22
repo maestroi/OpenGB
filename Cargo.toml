@@ -3,7 +3,7 @@ members = ["gb-core", "opengb"]
 resolver = "2"
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 
 # The kitty frame is a scale-8 RGB image. An unoptimized debug build emits it
