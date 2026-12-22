@@ -130,15 +130,34 @@ pub fn hold_expired(elapsed: Duration, frames_since_press: u32, hold: Duration) 
     elapsed >= hold && frames_since_press >= MIN_HOLD_FRAMES
 }
 
-/// Pacing for the play loop: returns `(sleep, next)` for the frame just
-/// drawn. Ahead of schedule, sleep the remainder and advance one frame;
-/// behind (a slow draw), resync `next` to now and drop the missed
-/// frames — never slow the game down to catch up, and never let the
-/// schedule drift.
+/// Pacing for the paused play loop: returns `(sleep, next)` for the
+/// repaint just drawn. Ahead of schedule, sleep the remainder and
+/// advance one frame; behind, resync `next` to now. Game time does not
+/// advance while paused, so discarding the elapsed deadline is
+/// correct — no catch-up debt accumulates to burst on resume.
 pub fn schedule_next(next: Instant, now: Instant, frame_dur: Duration) -> (Duration, Instant) {
     let next = if next < now { now } else { next };
     let sleep = next.saturating_duration_since(now);
     (sleep, next + frame_dur)
+}
+
+/// Catch-up for the running play loop: how many Game Boy frames are due
+/// at `now` given the next scheduled deadline `next`, and the first
+/// deadline after `now`. Ahead of schedule nothing is due; at or past
+/// the deadline, one frame is due per elapsed `frame_dur` interval
+/// (the deadline itself plus every interval since), so a slow draw
+/// steps `Gb` once per interval and draws only the latest frame —
+/// drawn frames are dropped, never game time. The returned deadline is
+/// always ahead of `now`, so the schedule never drifts behind.
+pub fn catch_up_frames(next: Instant, now: Instant, frame_dur: Duration) -> (u32, Instant) {
+    if now < next {
+        return (0, next);
+    }
+    if frame_dur.is_zero() {
+        return (1, next);
+    }
+    let steps = 1 + (now.duration_since(next).as_nanos() / frame_dur.as_nanos()) as u32;
+    (steps, next + frame_dur * steps)
 }
 
 /// The 160×144 framebuffer (shade indices 0–3) as 72 rows × 160 characters:
@@ -389,7 +408,9 @@ fn play_loop_inner(
     mut draw: impl FnMut(&[u8], bool) -> io::Result<bool>,
 ) -> io::Result<()> {
     let frame_dur = Duration::from_secs_f64(CYCLES_PER_FRAME as f64 / 4_194_304.0);
-    let mut next = Instant::now() + frame_dur;
+    // Due immediately, so the first frame steps at once; catch_up_frames
+    // then schedules each subsequent deadline one interval on.
+    let mut next = Instant::now();
     let mut buttons: u8 = 0;
     let mut held = [None::<Instant>; 8];
     // Frames each held button has been sampled for since its press; a
@@ -443,24 +464,40 @@ fn play_loop_inner(
             std::thread::sleep(sleep);
             continue;
         }
-        // release holds that timed out (no release event will come)
+        // How many frame intervals have elapsed since the last
+        // deadline? A slow draw owes several steps, all taken before
+        // the single draw below — drawn frames are dropped, never
+        // game time (GOAL.md M6: one minute of play is one minute of
+        // game time, also when the terminal is slow to draw).
+        let (steps, new_next) = catch_up_frames(next, Instant::now(), frame_dur);
+        if steps == 0 {
+            std::thread::sleep(new_next.saturating_duration_since(Instant::now()));
+            continue;
+        }
+        next = new_next;
+        // release holds that timed out (no release event will come);
+        // `seen` counts game frames sampled, so a catch-up burst
+        // samples the press once per step it actually took.
         let now = Instant::now();
         for (i, t) in held.iter().enumerate() {
             if buttons & (1 << i) != 0 {
-                seen[i] += 1;
+                seen[i] += steps;
                 if t.is_some_and(|t| hold_expired(now.duration_since(t), seen[i], HOLD)) {
                     buttons &= !(1 << i);
                 }
             }
         }
         gb.mmu_mut().set_buttons(buttons);
-        gb.step(CYCLES_PER_FRAME);
+        for _ in 0..steps {
+            gb.step(CYCLES_PER_FRAME);
+        }
         if !draw(gb.frame_buffer(), false)? {
             return Ok(());
         }
-        let (sleep, new_next) = schedule_next(next, Instant::now(), frame_dur);
-        next = new_next;
-        std::thread::sleep(sleep);
+        // Sleep only the remainder to the next deadline, if the draw
+        // left any; if it overshot, the next iteration's
+        // catch_up_frames steps the missed intervals instead.
+        std::thread::sleep(next.saturating_duration_since(Instant::now()));
     }
 }
 

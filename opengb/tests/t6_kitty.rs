@@ -16,11 +16,21 @@
 //! (the no-blank invariant — RED on the current tree: every id is 1), the
 //! picture area non-blank, and it equals a headless --screenshot of the
 //! same frame count upscaled by the window's whole-number scale (exact).
+//! The frame count is the number of `Gb::step`s, not the number of
+//! images: the play loop steps once per elapsed frame interval and
+//! draws only the latest frame, so a slow kitty draw drops drawn
+//! frames but never game time. The test finds the step count by
+//! scanning `Gb` in-process (bounded by wall-clock elapsed and at
+//! least the image count), then proves the same count headless.
 
 use std::io::{Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+use gb_core::cartridge::Cartridge;
+use gb_core::gb::{Gb, CYCLES_PER_FRAME};
+use opengb::graphics::SHADES;
 
 const CELLW: usize = 8; // real kitty's cell (CSI 16t: 6;17;8t)
 const CELLH: usize = 17;
@@ -259,6 +269,32 @@ impl Drop for Guard {
     }
 }
 
+/// Whether the kitty image `px` (160×144 upscaled by `scale`, RGB) is
+/// exactly `frame` through SHADES. A strided sample rejects most
+/// candidates cheaply; survivors get the full block-by-block check.
+fn image_matches(frame: &[u8], px: &[u8], scale: usize) -> bool {
+    let block = |y: usize, x: usize| -> bool {
+        let c = SHADES[(frame[y * 160 + x] & 3) as usize];
+        for dy in 0..scale {
+            for dx in 0..scale {
+                let o = ((y * scale + dy) * 160 * scale + x * scale + dx) * 3;
+                if px[o..o + 3] != [c.0, c.1, c.2] {
+                    return false;
+                }
+            }
+        }
+        true
+    };
+    for y in (0..144).step_by(5) {
+        for x in (0..160).step_by(5) {
+            if !block(y, x) {
+                return false;
+            }
+        }
+    }
+    (0..144).all(|y| (0..160).all(|x| block(y, x)))
+}
+
 #[test]
 fn t6_kitty() {
     let bin = env!("CARGO_BIN_EXE_opengb");
@@ -286,6 +322,9 @@ fn t6_kitty() {
     .join("openloop-evidence");
     std::fs::create_dir_all(&evid).unwrap();
 
+    // The play loop's deadlines are wall-clock anchored, so the step
+    // count behind the last image is bounded by the elapsed time.
+    let t_start = Instant::now();
     let mut child = Command::new("python3")
         .arg(py)
         .args([
@@ -352,6 +391,7 @@ fn t6_kitty() {
         Duration::from_secs(90),
         "fewer than 130 complete images within 90s — the picture never appears",
     );
+    let t_obs = Instant::now();
     {
         let mut s = sin.lock().unwrap();
         s.write_all(b"key 71\n").unwrap();
@@ -394,8 +434,34 @@ fn t6_kitty() {
 
     // The picture equals a headless --screenshot of the same frame count,
     // upscaled by the window's whole-number scale (exact, independent reader).
+    // The frame count is the step count, not the image count: catch-up
+    // steps several frames per slow draw and draws only the latest, so
+    // steps >= images, and steps cannot exceed the deadlines elapsed
+    // since spawn. Scan Gb in-process for the matching count.
     let scale = (PW1 / 160).min(PH1 / 144);
-    let frames = p.images;
+    let frame_dur = CYCLES_PER_FRAME as f64 / 4_194_304.0;
+    let upper = (1.0 + t_obs.duration_since(t_start).as_secs_f64() / frame_dur) as u32;
+    let upper = upper.max(p.images as u32);
+    let cart = Cartridge::load(&std::fs::read(rom).unwrap()).unwrap();
+    let mut gb = Gb::new(&cart);
+    let mut matched: Option<u32> = None;
+    for s in 1..=upper {
+        gb.step(CYCLES_PER_FRAME);
+        if s < p.images as u32 {
+            continue; // each image took at least one step
+        }
+        if image_matches(gb.frame_buffer(), &px, scale) {
+            matched = Some(s);
+            break;
+        }
+    }
+    let frames = matched.unwrap_or_else(|| {
+        panic!(
+            "no step count in {images}..={upper} reproduces the last kitty picture \
+             ({images} images) — the drawn frame is not a real game frame",
+            images = p.images
+        )
+    });
     let shot = evid.join("t6_kitty.ref.png");
     let st = Command::new(bin)
         .args([
@@ -438,9 +504,11 @@ fn t6_kitty() {
         panic!("picture {img_id} differs from the headless reference: {n} px");
     }
     let report = format!(
-        "t6-kitty: ok — detection settled once, {frames} images each deleted \
+        "t6-kitty: ok — detection settled once, {images} images each deleted \
          exactly once with the buried id (no blank window), picture {img_id} \
-         non-blank and exact vs headless f{frames} at s={scale}, q clean"
+         non-blank and exact vs headless f{frames} ({frames} steps, catch-up \
+         dropped drawn frames, never game time) at s={scale}, q clean",
+        images = p.images
     );
     drop(p);
     std::fs::write(evid.join("t6_kitty.txt"), format!("{report}\n")).unwrap();

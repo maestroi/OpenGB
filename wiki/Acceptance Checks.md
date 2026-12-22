@@ -46,13 +46,16 @@ bytes are `[3, 5, 8, 13, 21, 34]`).
   Libbet's boot/copyright phase (static, Start ignored there) and one Enter
   was judged there; the test now waits for the picture to leave the settled
   phase before judging Enter. A one-step-per-draw loop also runs game time
-  slower than real time when a kitty draw takes ~50 ms — **theory** for M6
-  to fix with catch-up stepping (an attempted catch-up broke t6_kitty's
-  images==frames invariant, so it was reverted here).
-- **verified** (our build): `gb-cli/tests/pacing.rs` pins `schedule_next`
-  and the `hold_expired` frame floor (`MIN_HOLD_FRAMES`); acceptance-m6
-  runs it under the current `gb-cli` package name (renamed to `opengb` in
-  M1a, test file moves with it).
+  slower than real time when a kitty draw takes ~50 ms — an attempted
+  catch-up broke t6_kitty's images==frames invariant, so it was reverted
+  here; the M6 catch-up fix redoes it via `catch_up_frames` (see below).
+- **verified** (our build): `opengb/tests/pacing.rs` pins `catch_up_frames`
+  (ahead: 0 steps; on schedule: 1; 32 ms late at 16 ms/frame: 3 steps;
+  50 ms slow draw: 4 steps, next deadline +14 ms; 160 ms stall: 11 steps),
+  `schedule_next` for the paused repaint only (behind resyncs, since game
+  time is frozen while paused), and the `hold_expired` frame floor
+  (`MIN_HOLD_FRAMES`). `play_loop_inner` steps `Gb` once per elapsed
+  interval and draws only the latest frame. acceptance-m6 runs pacing.
 
 ## Open gaps in the checks (strengthen in their increments)
 - **theory**: acceptance-m7/m8 scripted play uses two Enters then a Right

@@ -3,11 +3,11 @@
 # terminal play of libbet.gb presses `p`: the status line then says PAUSED
 # while the picture (first 72 half-block rows) is unchanged, the status
 # line lists the pause key, and `p` again resumes. Steady speed is pinned
-# by the pacing tests in the CLI crate's tests/pacing.rs (schedule_next:
-# behind schedule it resyncs and drops drawn frames, never game time;
-# hold_expired keeps a tap sampled for several frames). The crate is
-# renamed opengb -> opengb in M1a; the test file moves with it and this
-# line then reads `-p opengb`. Exits 0 exactly when M6 is met.
+# by the pacing tests in the CLI crate's tests/pacing.rs (catch_up_frames:
+# steps Gb once per elapsed frame interval and draws only the latest
+# frame, so game time never drifts behind wall clock; schedule_next
+# resyncs only the paused repaint; hold_expired keeps a tap sampled for
+# several frames). Exits 0 exactly when M6 is met.
 set -eu
 cd "$(dirname "$0")/.."
 

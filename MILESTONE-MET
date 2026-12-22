@@ -1,3 +1,5 @@
-M6a pause check passed:
-cargo build --release -p opengb && printf 'wait LIBBET\nsleep 2\nscreen /tmp/opencode/m6a.before.txt\nkey p\nsleep 1\nscreen /tmp/opencode/m6a.paused.txt\nkey p\nsleep 1\nscreen /tmp/opencode/m6a.resumed.txt\nkey q\nended\n' | openloop play --size 160x80 -- ./target/release/opengb roms/libbet.gb
-play: 11 steps passed; grep -q PAUSED m6a.paused.txt ok; sed -n 73p before | grep -qi pause ok; head -72 cmp -s before/paused identical; cargo test -p opengb --test pause: 3 passed; ./verify.sh: all checks passed.
+fix: play loop catch-up check passed:
+cargo test -q -p opengb --test pacing && grep -q 'catch_up_frames' opengb/src/term.rs && grep -q 'catch_up_frames' opengb/tests/pacing.rs && ! grep -q 'no catch-up burst' opengb/tests/pacing.rs
+10 passed; 0 failed; ITEM-CHECK-OK
+cargo test -q -p opengb --test t6_kitty: 1 passed (131 images, last picture exact vs headless f449)
+./verify.sh: all checks passed.
