@@ -12,6 +12,10 @@
 - **verified** (our build): `opengb/tests/version_bump.rs` asserts
   `--version` prints exactly `opengb 0.2.0`; seen red on 0.1.0 before the
   `Cargo.toml` bump.
+- **verified** (our build, T7): `ci.yml` `on.push` is `branches: [main]`
+  with `pull_request` kept and all 12+ `verify` steps unchanged; the PLAN
+  YAML-assert check was red before the edit (bare `push:` → `None`) and
+  rc 0 after. `release.yml` still triggers only on `v*` tags.
 
 `checks/acceptance-m1.sh` … `acceptance-m10.sh` prove ACCEPTANCE M1–M10.
 Each builds `cargo build --release -p opengb` and fetches its own ROMs from
