@@ -1,5 +1,16 @@
 # Acceptance Checks
 
+- **verified** (our build): the five pre-rename headless `gb-cli` done-gate
+  forms (M3a 3-frame, M3b 60-frame non-blank, M5a 01-special serial, M5b
+  all-11 individuals, M7a `--log` first line) are retired in CHECKS.md,
+  superseded respectively by `stack-end-to-end`, `ppu-reference`,
+  `serial-special`, `individual-all` and `log-format` — GOAL.md: "The
+  command is now `opengb` … `gb-cli` is not kept as a second name", and no
+  `gb-cli` package exists in the workspace. All five successors were run
+  directly and passed (3-frame Pillow 160×144; `ppu_reference` 1 passed,
+  exact 600-frame cmp; 01-special `Passed`; `individual` 11 passed;
+  `log_flag` 2 passed), plus the PLAN check verbatim (rc 0). Related:
+  [[Rename gb-cli to opengb]].
 - **verified** (M10, 2026-12-22): `acceptance-m10.sh` proves CI/docs/release
   readiness locally only — workflows parse (PyYAML), `release.yml` declares a
   `v*` tag trigger + `opengb` asset, `ci.yml` greps for `fetch-mooneye`,
