@@ -19,6 +19,14 @@ jobs:
             target
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-
+      # checks/png.py (used by cargo test and the Outcome 3 step below) is
+      # the independent PNG reader and needs Pillow; the runner does not
+      # guarantee it, so install it explicitly instead of relying on the
+      # runner image (without it png.py crashes with empty stdout and the
+      # repeated-run compare fails with `left: ""` vs `identical`).
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-pil
       # Blargg's test ROMs + reference-dmg.png: fetched (sha1-verified) from
       # their REFERENCES.md URLs into git-ignored test-roms/, so cargo test can
       # run the ground-truth tests and the GOAL "Done means" outcome runs below

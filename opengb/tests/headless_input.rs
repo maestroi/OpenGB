@@ -35,6 +35,31 @@ fn stderr(out: &Output) -> String {
     String::from_utf8_lossy(&out.stderr).into_owned()
 }
 
+/// `checks/png.py cmp` on two screenshots, returning its stdout. png.py
+/// exits 0 for `identical` and 1 for `DIFF`; any other status (e.g. a
+/// missing Pillow import) is a broken check, not a picture verdict, so
+/// fail here with png.py's stderr instead of letting an empty stdout
+/// pass the `!= identical` test or report `left: ""` on the other.
+fn png_cmp(a: &std::path::Path, b: &std::path::Path) -> String {
+    let cmp = Command::new("python3")
+        .arg(format!("{}/checks/png.py", repo_root()))
+        .arg("cmp")
+        .arg(a)
+        .arg(b)
+        .output()
+        .expect("run checks/png.py");
+    let stdout = String::from_utf8_lossy(&cmp.stdout).trim().to_string();
+    // A Python traceback also exits 1, like DIFF, so the verdict text
+    // itself must be one of the two png.py cmp outputs.
+    assert!(
+        stdout == "identical" || stdout.starts_with("DIFF"),
+        "checks/png.py cmp produced no verdict (exit {:?}): {}",
+        cmp.status.code(),
+        stderr(&cmp)
+    );
+    stdout
+}
+
 /// ROM ONLY synthetic cart: loop polling the d-pad; Right pressed sets BGP
 /// to $E7 (shade 0 -> darkest), otherwise $FC (shade 0 -> lightest). VRAM
 /// is all zero, so every pixel is shade 0 and the screenshot is uniform
@@ -151,16 +176,9 @@ fn input_mask_changes_the_picture() {
         "run without --input failed: {}",
         stderr(&out)
     );
-    let cmp = Command::new("python3")
-        .arg(format!("{}/checks/png.py", repo_root()))
-        .arg("cmp")
-        .arg(with.to_str().unwrap())
-        .arg(without.to_str().unwrap())
-        .output()
-        .expect("run checks/png.py");
-    let stdout = String::from_utf8_lossy(&cmp.stdout);
+    let stdout = png_cmp(&with, &without);
     assert!(
-        !stdout.trim().eq_ignore_ascii_case("identical"),
+        stdout.starts_with("DIFF"),
         "BTN_RIGHT input must change the picture, png.py said: {stdout}"
     );
 }
@@ -191,15 +209,8 @@ fn repeated_input_run_is_identical_on_tobu() {
             stderr(&out)
         );
     }
-    let cmp = Command::new("python3")
-        .arg(format!("{}/checks/png.py", repo_root()))
-        .arg("cmp")
-        .arg(shots[0].to_str().unwrap())
-        .arg(shots[1].to_str().unwrap())
-        .output()
-        .expect("run checks/png.py");
     assert_eq!(
-        String::from_utf8_lossy(&cmp.stdout).trim(),
+        png_cmp(&shots[0], &shots[1]),
         "identical",
         "repeated --input runs must be frame-for-frame identical"
     );
