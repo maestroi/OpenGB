@@ -126,3 +126,4 @@ bytes are `[3, 5, 8, 13, 21, 34]`).
   naming `t4-ux`) were normalised to the exact gate-failures-1 headings
   with one successor each 2026-12-23; no duplicate old-names found, and
   the gate + `./verify.sh` again printed `gate: every acceptance check passes` / `verify.sh: all checks passed.`
+- **verified** (our build): PLAN.md line 75's gate check quoted M3b with a `'\''` apostrophe escape, fragile under the loop's `sh` extraction (`sh: Syntax error: "(" unexpected`) even though bash parsed it; double-quoting that one name gives the identical argv, `sh -n`/`bash -n` both OK, and `sh` running the gate part prints `gate: every acceptance check passes`. The CHECKS.md part-1 retirements themselves (34a5feb) were already exact-name, one-successor, duplicate-free on re-audit.
