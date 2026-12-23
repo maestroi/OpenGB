@@ -1,8 +1,8 @@
 # DIRECTION
 
-**Focus:** Goal met — DONE written; no unchecked increments remain. Prove any future doubt with `./verify.sh` (rc 0, incl. `serial_timing`) and `./checks/acceptance-m7.sh` (rc 0, `m7: ok`), re-run once each.
-**Parked:** The `- [!]` M7b-2 line stays unedited (serial fix landed as the `serial-timing` check; its 600-frame check is superseded by the 1916-frame leg). The MBC3 clock, sound and GBC/SGB (non-goals in GOAL.md).
-**Watch:** Premise judged at the wrong phase/screen or with the wrong input name, not a broken module (wiki: State of M7; wiki: Renegade Rush) — Tobu's 400–700 frame window, 600-frame screenshot, and RR's `key Return`, all failed on a correct build. Re-run the real premise fresh before filing a fix.
+**Focus:** Discharge the four unchecked `[checks]` retirement increments, M7b-2 first: each adds its `retired (superseded by …)` CHECKS.md entries and its successor check passes (e.g. `grep -q 'M7b-2.*retired (superseded by' CHECKS.md && cargo test -q -p gb-core --test serial_timing --test serial`). `verify.sh` was re-run fresh this review: rc 0.
+**Parked:** The `- [!]` M7b-2 line itself stays unedited (serial fix landed as `serial-timing`; its 600-frame check is retired by the new increment, not fixed). The MBC3 clock, sound and GBC/SGB (non-goals in GOAL.md).
+**Watch:** Stale checks fail on a correct build — `gb-cli` package names, Tobu's 600-frame logo, RR's `key Return` — so retire/repoint them to the `opengb` successor, never restore `gb-cli` or a wrong-phase premise (wiki: State of M7). Do not file a fix from a recorded failure without a fresh run.
 
 **Rulings:**
 - Release/CI is proved locally only (workflow parses, declares `v*` trigger + `opengb` asset, fresh clone builds and prints the manifest version); no check may require a tag, push, merge or published release — per PLAN.md header ruling, GOAL.md "Done means" notwithstanding.
