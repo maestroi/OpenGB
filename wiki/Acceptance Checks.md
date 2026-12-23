@@ -120,4 +120,9 @@ bytes are `[3, 5, 8, 13, 21, 34]`).
   check>`): <why>`; two successors, an ellipsized command, or a prose
   `<old>` all leave the old check running. All 12 such entries were fixed
   2026-12-23 (`tools/fix_retirements.py`) and all 10 part-1 gates then
-  printed `gate: every acceptance check passes`.
+  printed `gate: every acceptance check passes`. The remaining 8
+  command-form part-1 entries (M3a, M5a, M5b, T1, both T3s, T2, T4-a) and
+  two two-successor prose mentions (M8a naming `t1-ux`, Libbet-arrows
+  naming `t4-ux`) were normalised to the exact gate-failures-1 headings
+  with one successor each 2026-12-23; no duplicate old-names found, and
+  the gate + `./verify.sh` again printed `gate: every acceptance check passes` / `verify.sh: all checks passed.`
