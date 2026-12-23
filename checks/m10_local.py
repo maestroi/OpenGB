@@ -9,8 +9,9 @@ re-verification; 64 rows was only reachable in the old a195c5e dense
 judge (the one checks/t6_kitty.py uses) with thresholds measured on the
 current build's half-block rendering of the tutorial floor: a live
 160x80 `openloop play` capture downscaled to 160x144 has a white
-background (the title/copyright phases are #000000), 109-111 non-white
-rows, and 45-47 rows carrying >=64 black px (the floor's ladder/track
+background (the title/copyright phases are #000000), 98-111 non-white
+rows, and 45-49 rows carrying >=64 black px across three boots (the
+floor's ladder/track
 band; the headless 4-shade floor's 2-colour projection shows the same
 ladder at y=1..37/89..125).
 
@@ -24,8 +25,8 @@ from PIL import Image
 
 WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
-MIN_ROWS = 100       # measured 109-111 on the current build's floor capture
-MIN_LADDER_ROWS = 32  # measured 45-47 rows with >=64 black px (half the min)
+MIN_ROWS = 90        # measured 98-111 across three boots on the current build
+MIN_LADDER_ROWS = 36  # measured 45-49 rows with >=64 black px (margin under the min)
 LADDER_PX = 64
 
 

@@ -8,7 +8,7 @@ play scene's tallest shape is 82x13, the headless floor 160x51; 64 rows was
 only reachable in the old a195c5e dense state), so the lead re-specced the
 leg to a t6-style structural floor judge with thresholds measured on the
 current build's half-block rendering (live 160x80 play capture: white
-background, 109-111 non-white rows, 45-47 rows with >=64 black px).
+background, 98-111 non-white rows, 45-49 rows with >=64 black px).
 
 These tests lock the verdict rules with synthetic samples so the judge
 cannot pass on a dark title/copyright phase, a sparse capture, a white

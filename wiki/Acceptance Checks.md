@@ -161,9 +161,10 @@ bytes are `[3, 5, 8, 13, 21, 34]`).
   release `opengb` at t6 floor-entry timing (sleep 9, Enter, sleep 12) and
   judges the capture with a t6-style structural floor judge
   (`checks/m10_local.py`, unit-locked by `checks/test_m10_local.py`):
-  white field, >=100 non-white rows, >=32 rows with >=64 black px (the
+  white field, >=90 non-white rows, >=36 rows with >=64 black px (the
   floor's ladder/track band), differs from the title capture. Measured on
-  the current build: floor capture 109-111 rows / 45-47 ladder rows, all
+  the current build across three boots: floor capture 98-111 rows /
+  45-49 ladder rows, all
   four rolls differ from rest; the title capture fails the judge
   (#000000 background), deliberately-wrong input rc 1. The half-block
   rendering is 2-colour (grays snapped), so the old 4-shade t6 judge
