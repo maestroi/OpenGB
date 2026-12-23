@@ -1,7 +1,7 @@
 # DIRECTION
 
-**Focus:** Discharge the four unchecked `[checks]` retirement increments, M7b-2 first: each adds its `retired (superseded by …)` CHECKS.md entries and its successor check passes (e.g. `grep -q 'M7b-2.*retired (superseded by' CHECKS.md && cargo test -q -p gb-core --test serial_timing --test serial`). `verify.sh` was re-run fresh this review: rc 0.
-**Parked:** The `- [!]` M7b-2 line itself stays unedited (serial fix landed as `serial-timing`; its 600-frame check is retired by the new increment, not fixed). The MBC3 clock, sound and GBC/SGB (non-goals in GOAL.md).
+**Focus:** DONE — no unchecked PLAN.md items remain. Fresh `./verify.sh` rc 0 (`verify.sh: all checks passed.`) and the M7b-2 successor (`grep -q 'M7b-2.*retired (superseded by' CHECKS.md && cargo test -q -p gb-core --test serial_timing --test serial`: 6 + 3 passed) were re-run this review; evidence is in `DONE`. Do not re-plan the retired `gb-cli`/wrong-phase checks.
+**Parked:** The `- [!]` M7b-2 line itself stays unedited (serial fix landed as `serial-timing`; its 600-frame check is retired, not fixed — reconsidered this review, no new item needed). The MBC3 clock, sound and GBC/SGB (non-goals in GOAL.md).
 **Watch:** Stale checks fail on a correct build — `gb-cli` package names, Tobu's 600-frame logo, RR's `key Return` — so retire/repoint them to the `opengb` successor, never restore `gb-cli` or a wrong-phase premise (wiki: State of M7). Do not file a fix from a recorded failure without a fresh run.
 
 **Rulings:**

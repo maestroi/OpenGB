@@ -1,0 +1,11 @@
+DONE — all GOAL.md success criteria met; no unchecked PLAN.md items remain.
+
+Evidence (run this session):
+- `./verify.sh` (timeout 900, piped through tail): `verify.sh: all checks passed.` — VERIFY_RC=0. Includes workspace build, all tests (e.g. tobu_move 1 passed, version_bump 1 passed), clippy -D warnings, fmt --check.
+- Blocked-item successor: `grep -q 'M7b-2.*retired (superseded by' CHECKS.md && cargo test -q -p gb-core --test serial_timing --test serial` — RC=0, `6 passed` (serial_timing) + `3 passed` (serial).
+
+Blocked item reconsidered: `- [!] M7b-2` is not still needed as new work. Its serial fix already landed (CHECKS.md `serial-timing`: internal-clock completes only on the 4096th tick, external-clock never auto-completes, cancel/re-arm; Mooneye 17 PASS, mem_timing Passed all tests, Tobu 1916-frame screenshot `identical` to greyscaled screenshot1.bmp). Its 600-frame `identical` check is the wrong phase (logo, DIFF 12308; title appears ~1515f, only 1916f identical — wiki/State of M7.md, DIRECTION ruling 14) and is retired in CHECKS.md as superseded by `serial-timing` and the 1916-frame leg in checks/acceptance-m7.sh. No new item filed; the `- [!]` line is left unedited.
+
+Loop-recorded check failures are stale pre-rename / wrong-phase forms, each retired with a passing successor by the four `[x]` [checks] increments now archived in PLAN-archive.md (headless gb-cli -> opengb forms; M7b-2 600f -> serial-timing/1916f; terminal/graphics gb-cli/m8.sh -> acceptance-m8.sh + opengb tests; Tobu sleep legs -> acceptance-m7.sh + tobu_move/dash/dashdiag/highscore). No check was re-run that the loop already recorded as passing.
+
+GOAL.md outcomes: 1 MBC1/MBC5 Mooneye pass headless, --info names by type; 2 mem_timing + listed Mooneye timer/DMA/interrupt tests pass, legacy cpu_instrs/instr_timing/Doctor/acid2 pass (via verify.sh + CHECKS.md legs, last QA 2026-12-23); 3 Tobu title identical at 1916f, move/dash in 8 directions, high score via .sav (high-score screen DIFF 201px); 4 Renegade Rush title via down2, terminal Enter start, movement and .sav persistence; 5 `p` pauses both games, status line PAUSED. Release/CI proved locally per PLAN ruling (version_bump: opengb 0.2.0, workflows parse) — no tag/push/merge required.
