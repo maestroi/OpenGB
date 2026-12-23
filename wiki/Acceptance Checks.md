@@ -143,6 +143,14 @@ bytes are `[3, 5, 8, 13, 21, 34]`).
   still passes, so the harness is unchanged — the product's floor scene
   changed (ppu.rs untouched since a195c5e). A part-3 `m10-local` bullet
   quoting lookshape-64 therefore cannot be written to pass; NOT worked
-  around (premise-false stop, evidence in NOTES.md). Related:
+  around (premise-false stop, evidence in NOTES.md). Re-verified on the
+  lead-kept re-spec 2026-12-23: the gate's exact sequence (`wait LIBBET`
+  matches the status line from f0, so its single Enter lands in the
+  copyright/dark phase and only advances screens), an Enter on the
+  responsive title, and a five-Enter run all leave captures at lookshape-64
+  rc 1 (play-scene tallest `82x13`; headless floor component `160x48`
+  y=40..87; title ~14 rows) — no boot phase reaches a >=64-row shape.
+  Audit of the other two part-3 names: M7-move (CHECKS.md:351) and M8
+  (:376) retirements are already exact plan-name, one-successor. Related:
   [[Terminal Layout]], [[Loop Resets and Orphaned Checks]].
 - **verified** (our build): PLAN.md line 75's gate check quoted M3b with a `'\''` apostrophe escape, fragile under the loop's `sh` extraction (`sh: Syntax error: "(" unexpected`) even though bash parsed it; double-quoting that one name gives the identical argv, `sh -n`/`bash -n` both OK, and `sh` running the gate part prints `gate: every acceptance check passes`. The CHECKS.md part-1 retirements themselves (34a5feb) were already exact-name, one-successor, duplicate-free on re-audit.
