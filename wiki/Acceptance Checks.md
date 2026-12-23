@@ -113,3 +113,11 @@ bytes are `[3, 5, 8, 13, 21, 34]`).
   `mem_timing` timing defect, not on Mooneye.
 
 - **verified (our build)**: `set -e` trap in functions — a trailing `grep -qi panic && { exit 1; }` as a function's last statement returns 1 on the passing (no-match) path and `set -e` exits the caller silently; `checks/acceptance-m9.sh:bad()` did this until fixed to an `if …; then …; fi` guard (2026-12-22, `./checks/acceptance-m9.sh` then rc=0 `m9: ok`). Top-level `grep && { }` guards are safe (non-final `&&`-list commands are exempt from `set -e`).
+- **verified** (our build): `openloop gate '<plan name>'` does not run the
+  old `gb-cli` command — it checks CHECKS.md retirements globally and then
+  the acceptance checks. A retirement only counts when it is exactly
+  `- **<exact truncated plan name>** retired (superseded by `<ONE active
+  check>`): <why>`; two successors, an ellipsized command, or a prose
+  `<old>` all leave the old check running. All 12 such entries were fixed
+  2026-12-23 (`tools/fix_retirements.py`) and all 10 part-1 gates then
+  printed `gate: every acceptance check passes`.
