@@ -23,3 +23,7 @@
   green on HEAD. Dead end: the gate's plan-name lookup for the T5 heading fails
   ("no such check") even with the file/bullet present, while its successor
   `t5-ux` gate passes — registry behaviour, not a missing file.
+- **Verified** (part-2 re-audit, commit ed28f27): whole-section scan of all 28 CHECKS.md
+  retirements found no duplicates and exactly one defined successor each; the last two
+  command-form entries (clean-exit, M8) were normalised to exact truncated plan names.
+  All 10 gate-failures-2 gates pass combined; `./verify.sh` rc 0.
