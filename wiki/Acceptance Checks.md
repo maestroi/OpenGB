@@ -126,4 +126,23 @@ bytes are `[3, 5, 8, 13, 21, 34]`).
   naming `t4-ux`) were normalised to the exact gate-failures-1 headings
   with one successor each 2026-12-23; no duplicate old-names found, and
   the gate + `./verify.sh` again printed `gate: every acceptance check passes` / `verify.sh: all checks passed.`
+- **ruled out** (our build, 2026-12-23): `lookshape.py 64` on a Libbet
+  play capture cannot pass on the current product — the floor scene has no
+  >=64-row shape even in perfect form: `openloop look` on the headless
+  4-shade floor PNG (`--headless --frames 1200 --input` Start@600) reports
+  tallest `160x51` (y=39..89; colours #aaaaaa 9587 / #000000 6354 /
+  #ffffff 5109 / #555555 1990) and lookshape-64 rc 1 (lookshape 14 passes,
+  2 shapes). Live `openloop play --size 160x80 --pace 0` on the release
+  build failed lookshape-64 on 4 boots (2-colour captures ~5000 black px,
+  strips only; 3/4 boots walled — rest==roll, the seeded-floor `Up`
+  flakiness m8.sh documents) and on title/+6s phases; the recorded M8 gate
+  failure at b564dd5 (no source change since) is the same
+  `./checks/m8.sh` -> "lookshape: no shape at least 64 rows tall". The old
+  green (a195c5e, 2026-12-18, pre-rename gb-cli) captured a dense
+  `160x128` shape (9859 black px); the current `look` on that old capture
+  still passes, so the harness is unchanged — the product's floor scene
+  changed (ppu.rs untouched since a195c5e). A part-3 `m10-local` bullet
+  quoting lookshape-64 therefore cannot be written to pass; NOT worked
+  around (premise-false stop, evidence in NOTES.md). Related:
+  [[Terminal Layout]], [[Loop Resets and Orphaned Checks]].
 - **verified** (our build): PLAN.md line 75's gate check quoted M3b with a `'\''` apostrophe escape, fragile under the loop's `sh` extraction (`sh: Syntax error: "(" unexpected`) even though bash parsed it; double-quoting that one name gives the identical argv, `sh -n`/`bash -n` both OK, and `sh` running the gate part prints `gate: every acceptance check passes`. The CHECKS.md part-1 retirements themselves (34a5feb) were already exact-name, one-successor, duplicate-free on re-audit.
