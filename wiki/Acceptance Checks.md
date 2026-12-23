@@ -150,6 +150,12 @@ bytes are `[3, 5, 8, 13, 21, 34]`).
   responsive title, and a five-Enter run all leave captures at lookshape-64
   rc 1 (play-scene tallest `82x13`; headless floor component `160x48`
   y=40..87; title ~14 rows) — no boot phase reaches a >=64-row shape.
+  Re-verified again 2026-12-23 (item kept verbatim): a fresh clone with
+  only gb-cli->opengb swapped runs the gate's exact play script green
+  (`play: 10 steps passed`, rest!=roll) yet lookshape-64 rc 1 (capture
+  2-colour, tallest `14x14`/`160x2` strips), and the headless Start@600
+  floor reproduces the same 4-shade counts (9587/6354/5109/1990) with
+  tallest `160x51`, rc 1.
   Audit of the other two part-3 names: M7-move (CHECKS.md:351) and M8
   (:376) retirements are already exact plan-name, one-successor. Related:
   [[Terminal Layout]], [[Loop Resets and Orphaned Checks]].
