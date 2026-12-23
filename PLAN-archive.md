@@ -95,3 +95,7 @@
 ## Items
 
 - [x] fix: `checks/acceptance-m9.sh` `bad()` aborts silently under `set -e` at its first call — the trailing `printf '%s' "$out" | grep -qi panic && { echo ...; exit 1; }` returns 1 when no panic is found (the passing case), so the function returns 1 and `set -e` exits the script before any evidence file is created; all three `--info` legs (M9a-1/2/3) and both serial legs (`cpu_instrs` `Passed all tests`, `instr_timing` `Passed`) pass individually, so this is a harness bug, not an emulator failure. Make the panic guard non-fatal on the pass path (e.g. `if printf '%s' "$out" | grep -qi panic; then echo ...; exit 1; fi`) without weakening any assertion; the top-level `grep && { }` guards in `checks/acceptance-m3.sh`/`checks/acceptance-m5.sh` are safe under `set -e` and need no change (check: `./checks/acceptance-m9.sh`)
+
+## Items
+
+- [x] M9 Legacy regressions complete: `dmg-acid2` at 600 frames is pixel-identical to `test-roms/reference-dmg.png`; with M9a–M9c this completes ACCEPTANCE M9 (errors, both Blargg serial ROMs, Gameboy Doctor `--log`, and the dmg-acid2 picture), fixing any PPU regression in `gb-core/src/ppu.rs` in this same increment if the picture diverges (check: `./checks/acceptance-m9.sh`)
