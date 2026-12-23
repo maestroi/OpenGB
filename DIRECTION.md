@@ -1,8 +1,8 @@
 # DIRECTION
 
-**Focus:** The Renegade Rush `fix:` item first — its check now uses `key Enter` (not `key Return`, which types literal letters); lead re-verified it passes (`play: 10 steps passed`, captures DIFFER), so the increment just runs that check green and closes it. Then M11 [ux] Release play. No other unchecked work is ahead of either.
-**Parked:** M11 [ux] Release play until the Renegade Rush `fix:` closes (a tester judging RR entry before the terminal input path is pinned repeats the false premise); the `- [!]` M7b-2 line stays unedited (serial fix landed; its 600-frame check is superseded by the 1916-frame leg). The MBC3 clock, sound and GBC/SGB (non-goals in GOAL.md).
-**Watch:** Premise judged at the wrong phase/screen or with the wrong input name, not a broken module (wiki: State of M7; wiki: Renegade Rush) — Tobu's 400–700 frame window, and RR's `key Return`, both failed on a correct build. Re-run the real premise fresh and check the game's/`openloop play`'s actual behaviour before filing a fix.
+**Focus:** Goal met — DONE written; no unchecked increments remain. Prove any future doubt with `./verify.sh` (rc 0, incl. `serial_timing`) and `./checks/acceptance-m7.sh` (rc 0, `m7: ok`), re-run once each.
+**Parked:** The `- [!]` M7b-2 line stays unedited (serial fix landed as the `serial-timing` check; its 600-frame check is superseded by the 1916-frame leg). The MBC3 clock, sound and GBC/SGB (non-goals in GOAL.md).
+**Watch:** Premise judged at the wrong phase/screen or with the wrong input name, not a broken module (wiki: State of M7; wiki: Renegade Rush) — Tobu's 400–700 frame window, 600-frame screenshot, and RR's `key Return`, all failed on a correct build. Re-run the real premise fresh before filing a fix.
 
 **Rulings:**
 - Release/CI is proved locally only (workflow parses, declares `v*` trigger + `opengb` asset, fresh clone builds and prints the manifest version); no check may require a tag, push, merge or published release — per PLAN.md header ruling, GOAL.md "Done means" notwithstanding.
