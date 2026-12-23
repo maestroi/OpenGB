@@ -156,6 +156,18 @@ bytes are `[3, 5, 8, 13, 21, 34]`).
   2-colour, tallest `14x14`/`160x2` strips), and the headless Start@600
   floor reproduces the same 4-shade counts (9587/6354/5109/1990) with
   tallest `160x51`, rc 1.
+  Resolved 2026-12-23 (lead re-spec, `m10-local`): the M10 picture leg is
+  no longer lookshape-64 — `checks/m10_local.sh` plays the fresh-clone
+  release `opengb` at t6 floor-entry timing (sleep 9, Enter, sleep 12) and
+  judges the capture with a t6-style structural floor judge
+  (`checks/m10_local.py`, unit-locked by `checks/test_m10_local.py`):
+  white field, >=100 non-white rows, >=32 rows with >=64 black px (the
+  floor's ladder/track band), differs from the title capture. Measured on
+  the current build: floor capture 109-111 rows / 45-47 ladder rows, all
+  four rolls differ from rest; the title capture fails the judge
+  (#000000 background), deliberately-wrong input rc 1. The half-block
+  rendering is 2-colour (grays snapped), so the old 4-shade t6 judge
+  itself cannot apply to a plain `openloop play` capture.
   Audit of the other two part-3 names: M7-move (CHECKS.md:351) and M8
   (:376) retirements are already exact plan-name, one-successor. Related:
   [[Terminal Layout]], [[Loop Resets and Orphaned Checks]].
