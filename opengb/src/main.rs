@@ -52,8 +52,10 @@ fn run_terminal(cart: &Cartridge, save: Option<battery::LoadedSave>) {
                 .open("/dev/tty")
                 .is_ok()
             {
-                term::run(cart, cols, rows, save)
-                    .unwrap_or_else(|e| die(&format!("terminal failed: {e}")));
+                match term::run(cart, cols, rows, save) {
+                    Ok(()) => return,
+                    Err(e) => die(&format!("terminal failed: {e}")),
+                }
             }
             too_small(None);
         }
