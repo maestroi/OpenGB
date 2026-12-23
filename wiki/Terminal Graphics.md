@@ -137,6 +137,18 @@ NOTES.md [t3] for history.
   samples match nothing → fail; T6_KITTY_BAD=1 flips the refs → red. Green
   rc0 on the fixed tree; unit lock checks/test_t6_kitty.py.
 
+- **verified** (our build, 2026-12-23): the `checks/t6_kitty.py` harness was
+  timing-broken by catch-up pacing (game time now keeps real time in a kitty
+  window): `key Return` at ~8s lands on the responsive title, so watch2 caught
+  the fade-in (3-6 of 54-58 samples blank) and the play screenshot reaches the
+  seeded floor, which no headless replay matches pixel-exact (headless Start
+  presses 450-660 all DIFF ~3.4k px from the terminal play picture; floor is
+  seeded `rand() ^ nmis` at Start). Harness only: `sleep 3` after Return, play
+  screenshot judged structurally (four shades, >= 120 non-white rows, differs
+  from the title) while the title screenshot stays exact vs a static headless
+  reference. Green in a real kitty window; `T6_KITTY_BAD=1` red. Related:
+  [[Acceptance Checks]].
+
 ## Open / theory
 - theory: real iTerm2 stacks inline images (home keeps the anchor, images
   persist); no macOS box here to test — the check judges the data, not iTerm2.
