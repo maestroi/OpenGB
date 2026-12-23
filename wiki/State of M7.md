@@ -38,6 +38,7 @@ Unchecked: M7b-2 (`[!]`, demands 600f), “draw score on title”, its [ux] re-c
 - M7a `--info` naming: correct; no effect on white screen. M7b-1/M7b-2b diagnosis + M7b-2a `--dump-state`: classified only.
 - M7b-2 attempts 1–3: all failed `verify.sh` on unrelated `t1_term` (30 s); no M7 verdict; dropped.
 - Serial fix (`serial`/`serial_queue`, `tick_partial`): alone restored main code, Mooneye, `mem_timing`; 600f still logo, `DIFF 12308`.
+- 600f check retirement: **verified** (our build: `grep -q 'M7b-2.*retired (superseded by' CHECKS.md && cargo test -q -p gb-core --test serial_timing --test serial` → 6 + 3 passed; `./verify.sh` green) — CHECKS.md now retires the M7b-2 600-frame `identical` demand, superseded by `serial-timing` and the 1916f leg in `checks/acceptance-m7.sh`; the `- [!]` M7b-2 PLAN line is unedited.
 - `png.py grey` + 600f→1916f leg + 32 s/two Enters: `m7: ok`; play still screen-change-only, `.sav` size-only.
 - `--input` replay + deterministic move/cardinal/diagonal legs: diffs in §7; no emulator change.
 - Sleep-based move leg: passed its script, QA-rejected — pre drift 18–38 lines, post diffs 34–47 (auto-scroll explains it).
