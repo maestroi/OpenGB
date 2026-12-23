@@ -11,6 +11,14 @@
   exact 600-frame cmp; 01-special `Passed`; `individual` 11 passed;
   `log_flag` 2 passed), plus the PLAN check verbatim (rc 0). Related:
   [[Rename gb-cli to opengb]].
+- **verified** (our build): the five terminal/graphics `gb-cli` done-gate
+  forms (T1 `t1_term`, T3 kitty, T3 sixel/iTerm, T2 `t2_sizes`, T4-a
+  `t4_strobe`) are likewise retired in CHECKS.md, superseded respectively
+  by `t1-term`, `kitty-graphics`, `gfx-alt`, `t2-sizes` and `t4-strobe`
+  (same GOAL.md rename ruling). Re-run together 2026-12-23 for the part-1
+  regression: `t1_term` 2, `kitty_graphics` 1, `gfx_alt` 3, `t2_sizes` 3
+  and `t4_kitty -- t4_strobe` 1 passed; the literal `gb-cli` gate names
+  still fail with "package(s) `gb-cli` not found" by construction.
 - **verified** (M10, 2026-12-22): `acceptance-m10.sh` proves CI/docs/release
   readiness locally only — workflows parse (PyYAML), `release.yml` declares a
   `v*` tag trigger + `opengb` asset, `ci.yml` greps for `fetch-mooneye`,
