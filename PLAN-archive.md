@@ -99,3 +99,8 @@
 ## Items
 
 - [x] M9 Legacy regressions complete: `dmg-acid2` at 600 frames is pixel-identical to `test-roms/reference-dmg.png`; with M9a–M9c this completes ACCEPTANCE M9 (errors, both Blargg serial ROMs, Gameboy Doctor `--log`, and the dmg-acid2 picture), fixing any PPU regression in `gb-core/src/ppu.rs` in this same increment if the picture diverges (check: `./checks/acceptance-m9.sh`)
+
+## Items
+
+- [x] M10 Docs CI release readiness: CI runs outcomes 1–2 headless (Mooneye zip and Blargg `mem_timing.gb` downloaded in CI from their REFERENCES.md URLs, plus the MBC Mooneye suites), and the version is a minor bump from 0.1.0 printed by `opengb --version` (local proof only — no tag, push or published release required) (check: `./checks/acceptance-m10.sh`)
+- [x] (T7) CI runs once per update: in `.github/workflows/ci.yml` change the bare `push:` trigger to `push: branches: [main]` and keep the `pull_request:` trigger, keeping every step CI has today (the release workflow stays as it is) (check: `python3 -c "import yaml; d=yaml.safe_load(open('.github/workflows/ci.yml')); on=d.get(True) or d.get('on'); assert on['push']['branches']==['main'], on; assert 'pull_request' in on, on; runs=chr(10).join(s.get('run','') for s in d['jobs']['verify']['steps']); assert len(d['jobs']['verify']['steps'])>=12; assert all(x in runs for x in ['fetch-test-roms','verify.sh','acceptance-m2.sh','acceptance-m4.sh','fetch-mooneye','run-mooneye','cpu_instrs','instr_timing','reference-dmg'])"`)
