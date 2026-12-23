@@ -15,3 +15,11 @@
   separate commit is orphaned again (this is the 24th instance being closed).
 - Related: [[Terminal Graphics]] — the T4/kitty behaviour this script judges was verified green
   independently; the recurring defect is purely the script's landing, not the product.
+- **Verified** (part-2, this increment): `checks/t5_ux.py` restored from orphan `01aa7ec`
+  (sha256 `677617d9…532ac4c7` verified on the restored copy) with only its
+  binary-selection defaults renamed `gb-cli` → `opengb`, guarded by
+  `checks/test_t5_ux.py` (red on absence, green after) and committed together
+  with its CHECKS.md `t5-ux` bullet and NOTES.md note; `python3 checks/t5_ux.py`
+  green on HEAD. Dead end: the gate's plan-name lookup for the T5 heading fails
+  ("no such check") even with the file/bullet present, while its successor
+  `t5-ux` gate passes — registry behaviour, not a missing file.
