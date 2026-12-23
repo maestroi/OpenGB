@@ -43,6 +43,7 @@ Unchecked: M7b-2 (`[!]`, demands 600f), “draw score on title”, its [ux] re-c
 - `--input` replay + deterministic move/cardinal/diagonal legs: diffs in §7; no emulator change.
 - Sleep-based move leg: passed its script, QA-rejected — pre drift 18–38 lines, post diffs 34–47 (auto-scroll explains it).
 - High-score `--input` + winscreen/second-entry leg: persistence proved; title assertion replaced. Title-score overlay: proposed 3×, never tried.
+- Tobu done-gate retirements: **verified** (our build, docs only) — CHECKS.md now has `retired (superseded by …)` entries for M7b-1 (`serial-timing`/`dump-state`, diagnosis from NOTES M7b-2b), M7-move (`m7-move`), M7-dash-cardinal (`m7-dash-cardinal`), M7-dash-diagonal (`m7-dash-diagonal`) and M7-high-score (`m7-high-score`/`tobu-highscore-screen`); 24 retired entries total, `acceptance-m7.sh` + the 4 `tobu_*` tests + `serial_timing` all green, `./verify.sh` green.
 - Never tried together: serial fix with any PPU/MBC1 change; terminal-entry timing fix with `--input` entry; overlay with anything.
 
 ## What the failures have in common
