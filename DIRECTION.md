@@ -1,6 +1,6 @@
 # DIRECTION
 
-**Focus:** DONE — no unchecked PLAN.md items remain. Fresh `./verify.sh` rc 0 (`verify.sh: all checks passed.`) and the M7b-2 successor (`grep -q 'M7b-2.*retired (superseded by' CHECKS.md && cargo test -q -p gb-core --test serial_timing --test serial`: 6 + 3 passed) were re-run this review; evidence is in `DONE`. Do not re-plan the retired `gb-cli`/wrong-phase checks.
+**Focus:** DONE — no unchecked PLAN.md items remain. Fresh `./verify.sh` this review: RC=0 (`verify.sh: all checks passed.`, incl. `serial_timing` 6 + `serial` 3 passed inside the workspace run); evidence refreshed in `DONE`. The earlier DONE-gate `verify.sh` failure was not reproduced. Do not re-plan the retired `gb-cli`/wrong-phase checks.
 **Parked:** The `- [!]` M7b-2 line itself stays unedited (serial fix landed as `serial-timing`; its 600-frame check is retired, not fixed — reconsidered this review, no new item needed). The MBC3 clock, sound and GBC/SGB (non-goals in GOAL.md).
 **Watch:** Stale checks fail on a correct build — `gb-cli` package names, Tobu's 600-frame logo, RR's `key Return` — so retire/repoint them to the `opengb` successor, never restore `gb-cli` or a wrong-phase premise (wiki: State of M7). Do not file a fix from a recorded failure without a fresh run.
 

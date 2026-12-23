@@ -1,8 +1,7 @@
 DONE — all GOAL.md success criteria met; no unchecked PLAN.md items remain.
 
 Evidence (run this session):
-- `./verify.sh` (timeout 900, piped through tail): `verify.sh: all checks passed.` — VERIFY_RC=0. Includes workspace build, all tests (e.g. tobu_move 1 passed, version_bump 1 passed), clippy -D warnings, fmt --check.
-- Blocked-item successor: `grep -q 'M7b-2.*retired (superseded by' CHECKS.md && cargo test -q -p gb-core --test serial_timing --test serial` — RC=0, `6 passed` (serial_timing) + `3 passed` (serial).
+- `./verify.sh` (output capped to /tmp/opencode/verify-lead.log): RC=0, `verify.sh: all checks passed.` — workspace build, all tests (including `serial_timing` 6 passed, `serial` 3 passed, tobu_move/dash/dashdiag/highscore/highscore_screen/input_timing, version_bump), clippy -D warnings, fmt --check. The earlier DONE-gate removal (`verify.sh` said to fail) was not reproduced by this fresh run.
 
 Blocked item reconsidered: `- [!] M7b-2` is not still needed as new work. Its serial fix already landed (CHECKS.md `serial-timing`: internal-clock completes only on the 4096th tick, external-clock never auto-completes, cancel/re-arm; Mooneye 17 PASS, mem_timing Passed all tests, Tobu 1916-frame screenshot `identical` to greyscaled screenshot1.bmp). Its 600-frame `identical` check is the wrong phase (logo, DIFF 12308; title appears ~1515f, only 1916f identical — wiki/State of M7.md, DIRECTION ruling 14) and is retired in CHECKS.md as superseded by `serial-timing` and the 1916-frame leg in checks/acceptance-m7.sh. No new item filed; the `- [!]` line is left unedited.
 
