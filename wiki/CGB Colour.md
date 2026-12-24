@@ -34,6 +34,15 @@ Related: [[Save States]], [[Dmg Acid2]], [[Acceptance Checks]].
   read the shade framebuffer (`frame`), which in CGB mode carries
   `shade_of(rgb)` — greyish, not the real colours (**theory**: to check when
   a [ux] colour-play item needs it; headless `--screenshot` is colour now).
+- **M4b: interrupt_time passes at both speeds** — the ROM's shell buffers its
+  console text in WRAM for its own `check_crc $C86CC74D` and never uses the
+  serial port, so `--serial` prints 0 bytes; the pass is read back from the
+  run's state file: four lines `00 00 00 / 00 08 0D / 01 00 00 / 01 08 0D`
+  (the `01` column is the NR52 speed bit, read by the ROM — a minimal APU
+  model, NR52 power/active bits/length counters, landed in M4b; the KEY1/STOP
+  switch itself was M4a) + `Passed`, `cpu.a=0` = tests_passed
+  (**verified**: our build, `checks/g3-m4b.sh`; the ROM's .s says "13 cycles
+  at either speed").
 
 ## Ruled out
 
