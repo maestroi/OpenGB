@@ -149,6 +149,20 @@ NOTES.md [t3] for history.
   reference. Green in a real kitty window; `T6_KITTY_BAD=1` red. Related:
   [[Acceptance Checks]].
 
+## kitty_graphics frame count (done-gate regression, verified our build)
+- **verified** (our build): `opengb/tests/kitty_graphics.rs` assumed one complete
+  APC G image = one game frame, so it compared the newest image against headless
+  `--frames <image count>`. Catch-up pacing (commit 0919a2d, GOAL.md M6: step per
+  elapsed interval, draw latest only) breaks that whenever a slow draw steps more
+  than once — the judged image is then a later game frame. Red reproduced under
+  CPU load with the gate's exact signature (`frames=150`, diff 32448 px, first
+  divergent row 8 col 160 terminal #000000 vs headless #FFFFFF); green when fast.
+  Fix (test only, no product change, no weakening — still pixel-exact vs an
+  independent headless `--screenshot`): scan `Gb` in-process for the step count
+  that reproduces the judged image, bounded by wall-clock elapsed since spawn
+  and ≥ image count, then prove that count headless — the same pattern
+  `t6_kitty.rs` already used. Under load: `frames=449` (150 images), diff 0 px.
+
 ## Open / theory
 - theory: real iTerm2 stacks inline images (home keeps the anchor, images
   persist); no macOS box here to test — the check judges the data, not iTerm2.

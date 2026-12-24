@@ -6,9 +6,14 @@
 //! does not) on a raw pty, answers CSI 14t with a known pixel window, and
 //! then judges the binary's APC G image chunks: the decoded pixels (base64
 //! payloads of the f=24 chunks, s x v from the control data) must equal a
-//! headless --screenshot of the same frame count, nearest-neighbour upscaled
+//! headless --screenshot of the same step count, nearest-neighbour upscaled
 //! by the whole-number scale that pixel window implies — the headless run is
-//! the reference, never our own capture.
+//! the reference, never our own capture. The step count is not the image
+//! count: the play loop steps once per elapsed frame interval and draws only
+//! the latest frame, so a slow draw drops drawn frames (catch-up, GOAL.md
+//! M6) without dropping game time. The test recovers the true step count by
+//! scanning `Gb` in-process, bounded by wall-clock elapsed, then proves the
+//! same count headless.
 //!
 //! Red on the pre-T3 binary: it never sends the probe (no `a=q` APC in its
 //! output), so the first wait fails — there are no image chunks at all.
@@ -17,6 +22,10 @@ use std::io::{Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+use gb_core::cartridge::Cartridge;
+use gb_core::gb::{Gb, CYCLES_PER_FRAME};
+use opengb::graphics::SHADES;
 
 const WIN_H: u32 = 576; // the pixel window answered to CSI 14t (h before w)
 const WIN_W: u32 = 640;
@@ -204,6 +213,32 @@ impl Drop for Guard {
     }
 }
 
+/// Whether the kitty image `px` (160×144 upscaled by `scale`, RGB) is
+/// exactly `frame` through SHADES. A strided sample rejects most candidates
+/// cheaply; survivors get the full block-by-block check.
+fn image_matches(frame: &[u8], px: &[u8], scale: usize) -> bool {
+    let block = |y: usize, x: usize| -> bool {
+        let c = SHADES[(frame[y * 160 + x] & 3) as usize];
+        for dy in 0..scale {
+            for dx in 0..scale {
+                let o = ((y * scale + dy) * 160 * scale + x * scale + dx) * 3;
+                if px[o..o + 3] != [c.0, c.1, c.2] {
+                    return false;
+                }
+            }
+        }
+        true
+    };
+    for y in (0..144).step_by(5) {
+        for x in (0..160).step_by(5) {
+            if !block(y, x) {
+                return false;
+            }
+        }
+    }
+    (0..144).all(|y| (0..160).all(|x| block(y, x)))
+}
+
 #[test]
 fn kitty_probe_gets_real_pixel_frames_matching_headless() {
     let bin = env!("CARGO_BIN_EXE_opengb");
@@ -227,6 +262,9 @@ fn kitty_probe_gets_real_pixel_frames_matching_headless() {
     .join("openloop-evidence");
     std::fs::create_dir_all(&evid).unwrap();
 
+    // The play loop's deadlines are wall-clock anchored, so the step count
+    // behind the last image is bounded by the elapsed time since spawn.
+    let t_start = Instant::now();
     // A raw pty (script(1) + stty); the cell size is irrelevant to the
     // graphics path, which scales from the pixel window.
     let cmd = format!("stty rows 80 cols 160; exec '{bin}' '{rom}'");
@@ -318,6 +356,7 @@ fn kitty_probe_gets_real_pixel_frames_matching_headless() {
         ),
         "the probe was answered but fewer than 150 complete APC G images arrived"
     );
+    let t_obs = Instant::now();
     let catcher = match std::sync::Arc::try_unwrap(catcher) {
         Ok(m) => m.into_inner().unwrap_or_else(|e| e.into_inner()),
         Err(_) => panic!("the waiter still holds its Arc"),
@@ -337,7 +376,35 @@ fn kitty_probe_gets_real_pixel_frames_matching_headless() {
     );
     assert_eq!(img.len(), IMG_W * IMG_H * 3, "decoded pixel count");
 
-    // The headless reference of the same frame count — never our own capture.
+    // The judged image is a real game frame at some step count: at least one
+    // step per image drawn, and no more steps than frame intervals elapsed
+    // since spawn. Scan Gb in-process for the exact match (the pre-catch-up
+    // assumption `frames == images` fails whenever a slow draw steps more
+    // than once, e.g. under load: diff 32448 px at row 8 col 160).
+    let frame_dur = CYCLES_PER_FRAME as f64 / 4_194_304.0;
+    let upper = (1.0 + t_obs.duration_since(t_start).as_secs_f64() / frame_dur) as u32;
+    let upper = upper.max(frames as u32);
+    let cart = Cartridge::load(&std::fs::read(rom).unwrap()).unwrap();
+    let mut gb = Gb::new(&cart);
+    let mut matched: Option<u32> = None;
+    for s in 1..=upper {
+        gb.step(CYCLES_PER_FRAME);
+        if (s as usize) < frames {
+            continue; // each image took at least one step
+        }
+        if image_matches(gb.frame_buffer(), &img, SCALE) {
+            matched = Some(s);
+            break;
+        }
+    }
+    let frames = matched.unwrap_or_else(|| {
+        panic!(
+            "no step count in {frames}..={upper} reproduces the judged kitty picture \
+             ({frames} images) — the drawn frame is not a real game frame"
+        )
+    });
+
+    // The headless reference of the same step count — never our own capture.
     let ref_path = evid.join("kitty_graphics.ref.png");
     let full_path = std::env::temp_dir().join("kitty_graphics.full.png");
     let st = Command::new(bin)
