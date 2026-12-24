@@ -11,3 +11,8 @@
   `./verify.sh` green in 2m27s. Same tests, same assertions, nothing
   excluded/skipped/split. Guarded by `checks/test_dev_profile.py`
   (red before, green after). Related: [[Acceptance Checks]]
+- **our build** (2026-12-24): `checks/m1.sh` now greps `Cargo.toml`
+  for `^[profile.dev]` and `^opt-level = 2` before `cargo build`,
+  so the guard runs inside the M1 gate itself (all prior greps and
+  legs unchanged). Timed `./checks/m1.sh` → `m1: ok`, real 2m8.923s,
+  inside the loop's 10m0s item limit.
