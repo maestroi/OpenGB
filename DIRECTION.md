@@ -1,27 +1,29 @@
 # DIRECTION.md
 
-**Focus:** Land M4c — the goal's M4 gate: Mooneye `misc/boot_regs-cgb.gb`
-(from the REFERENCES.md zip via `checks/fetch-mooneye.sh`) passes headless
-with the serial pass bytes 3, 5, 8, 13, 21, 34 (`checks/run-mooneye.sh`),
-and `checks/g3-m4.sh` + its CHECKS.md bullet run every M4 leg — cgb-acid2
-screenshot vs reference.png via `checks/png.py`, colour `--screenshot`,
-`interrupt_time` normal+double, `boot_regs-cgb` — without re-running earlier
-goals' ROM regressions: `./checks/g3-m4.sh`. Terminal legs go through
-`openloop play` (waits for text, never fixed sleeps).
+**Focus:** Land M5 — Geometrix plays in colour: it boots (MBC5+RAM+BATTERY,
+$0143=$80 → CGB), its title/play screens carry the colours of the two upper
+pictures of its `screenshots.png`, arrows move the cursor / `X` swaps / `Enter`
+pauses, and a headless run renders without error with PC advancing — proved by
+`./checks/g3-m5.sh` (M5 lands that script + its CHECKS.md bullet). M4 is
+discharged (`g3-m4a`/`g3-m4b` landed; `boot_regs-cgb` ruled away, below), so
+nothing blocks M5.
 
-**Parked:** M5+ until the M4 gate lands (GOAL order: colour hardware before
-Geometrix/µCity; M7's payload depends on M4b/M4c fields). No new
-fix/re-verify/[ux] items — three unchecked [ux] items exist. Do not chase
-GitHub CI red: account billing, person-only (CI ruling). No speed item:
-slowest recorded check 4m < 10m limit.
+**Parked:** M6+ (µCity) until M5 lands (GOAL order: Geometrix before µCity).
+Terminal colour (GOAL Convention: kitty/iTerm/sixel/half-block) stays gated by
+the no-check [ux] Colour-play item — do not start a separate terminal-colour
+build before M5, and add no fix/[ux] item while four [ux] items are unchecked;
+gate it with a local proof item only when a slot frees. Do not chase GitHub CI
+red (account billing, person-only). No speed item: slowest recorded check 4m <
+10m limit.
 
-**Watch:** M4 as one increment timed out at 1h; the M4a/b/c split landed in
-36m — keep every M4 leg small. Terminal colour is not landed (wiki/CGB
-Colour: terminal paths still read the shade framebuffer) — the [ux]
-Colour-play item is where it must show. M7's real risk stays the colour
-state payload (palette-index/BCPS–OBPD access state, SVBK), not measurement
-phase (M7 ruling; wiki/State of M7). Keep using `tools/stateinfo` (33 calls
-/7 sessions) for state decoding, not new heredocs.
+**Watch:** M4c's `boot_regs-cgb` leg was the whole remaining M4 work and is
+unmeetable by GOAL's own pins — ruled away this run, so M4 needs no further
+increment; do not re-plan a console-model flag or a `g3-m4.sh` that only re-runs
+`g3-m4a`/`g3-m4b`. Terminal colour is still grey in the render paths (wiki/CGB
+Colour) and gated only by a person's play — the first thing to give a local check
+once an item slot frees. M7's risk stays the colour state-payload (palette-index
+/BCPS–OBPD, SVBK), not measurement phase (M7 ruling; wiki/State of M7). Keep
+using `tools/stateinfo` for state decoding.
 
 **Rulings:**
 
@@ -34,4 +36,4 @@ phase (M7 ruling; wiki/State of M7). Keep using `tools/stateinfo` (33 calls
 - **No speed item (carried).** The slowest DONE-gate check is 4m (M7 logs), inside the 10m limit and proving a lot; no faster-check item added. Still holds: the 34m acceptance round splits into 67 checks, none past 4m.
 - **CI regression item deleted, superseding the earlier "CI regression first" ruling (carried).** The disputed item's premise is false: the PR's red CI is account billing ("The job was not started because recent account payments have failed or your spending limit needs to be increased", runs 51580220901 / 51582913506 / 51583168488; wiki/CI Billing Failure.md) — only a person can fix it, the same category as the local-proof ruling's tag/push/merge; no code defect is evidenced (`g3-m1.sh` and `./verify.sh` both pass on a fresh clone of the merged tree, headless). Every local rewrite would only re-run checks that already exist ([devops]'s fresh-clone workflow proof, the `g3-m1` CHECKS bullet, M9's CI-legs proof), so the item is deleted as a duplicate of M9's local CI proof — GOAL.md's "CI also runs outcomes 1, 3, 4 and 7 headless" stays with M9 — and M2 is no longer held behind a human-only fix. The earlier ruling that the item "stays above M2 because M9 ships through CI and a red PR blocks the goal" no longer applies: a red billing run cannot block any build work, and the PR merges only after a person acts.
 - **M7 cause refresh (carried; its tool-item half landed and QA-passed).** The M7 item's payload-gap cause is refreshed to the post-M4a fact — v3 already carries VRAM/WRAM banks, CRAM, SPD, VDMA (CHECKS `g3-m4a`); wiki/Save States' list is pre-M4a — its split==whole check and the M4b/M4c→M7 order are unchanged.
-- **No plan change, no new tool (this run).** All 120 recorded checks pass / 0 fail and the three never-run checks are archived `- [x]` items (M1a skeleton, devops pipeline, `.state` ignore fix) whose outputs planning does not need, so nothing was re-run and PLAN.md stands as it is. The repeated ad-hoc `python3`/`python3 -` calls sit on jobs existing helpers already do — `tools/stateinfo` (states, and it IS the tool being used), `openloop firstdiff` (logs), `checks/png.py` (screenshots), `tools/disasm` (ROMs) — so no tool item.
+- **M4c `boot_regs-cgb` ruled away, item deleted (this run).** GOAL outcome 4's `misc/boot_regs-cgb` pass is unmeetable and contradicts GOAL's own pins, so the M4c item is deleted: `misc/boot_regs-cgb.gb` and `acceptance/boot_regs-dmgABC.gb` are both `$0143=0` with identical boot-relevant header fields (verified from the ROM bytes), GOAL fixes grey-mode start values to the current DMG set (dmgABC's, which the `dma-interrupts` DONE-gate bullet keeps passing) while boot_regs-cgb demands the CGB-compat set for that same `$0143=0` input, and a console choice / boot ROM are non-goals with no other distinguishing input GOAL allows. The CGB-compat boot values it wanted are already pinned by M4a's `cgb_boot` test; the M4 gate is discharged by `g3-m4a`/`g3-m4b` + the DONE gate's earlier-ROM regressions (a `g3-m4.sh` would only re-run those). This rules away a self-contradictory GOAL clause by derivation, not lowers it to our build's number; wiki/Mooneye Boot Regs records the verified trade-off.
