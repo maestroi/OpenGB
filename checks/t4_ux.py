@@ -15,7 +15,6 @@ import base64
 import os
 import subprocess
 import sys
-import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BIN = sys.argv[1] if len(sys.argv) > 1 else "./target/release/opengb"
@@ -152,20 +151,21 @@ def run(cmds, cols, rows, pxw, pxh):
 
 
 def settle(images):
-    """Two identical non-blank pictures >=0.5 s apart (throttled, sticky)."""
-    last_px, last_t = None, None
+    """The picture settles when a non-blank picture repeats. Returns the
+    LAST non-blank image: catch-up pacing steps several frames per drawn
+    image, so image index is not a game frame count (the old idx+1 headless
+    parity was off by the dropped draws under load)."""
+    seen = set()
+    last_idx, last_px = None, None
+    settled = False
     for i, px in enumerate(images):
         if not px or len(set(px[j:j + 3] for j in range(0, len(px), 3))) <= 1:
-            last_px, last_t = None, time.time()
             continue
-        now = time.time()
-        if last_t is None:
-            last_px, last_t = px, now
-        elif now - last_t >= 0.5:
-            if px == last_px:
-                return i, px
-            last_px, last_t = px, now
-    return None, None
+        last_idx, last_px = i, px
+        if px in seen:
+            settled = True
+        seen.add(px)
+    return (last_idx, last_px) if settled else (None, None)
 
 
 def cadence(events):
@@ -191,24 +191,32 @@ def main():
             "run A: every image deleted exactly once (no strobe/accumulation)",
             "D=%d I=%d" % (sA.events.count("D"), sA.events.count("I")))
     if idx is not None:
-        w, h = sA.sizes[idx]
-        ref = "/tmp/opencode/t4ux.ref.png"
-        subprocess.run([BIN, "--headless", "--frames", str(idx + 1),
-                        "--screenshot", ref, ROM], check=True,
-                       stdout=subprocess.DEVNULL)
+        # Run A runs 4.0 s (~238 catch-up frames); Libbet's copyright
+        # picture is static from ~frame 115. Prove that static phase
+        # independently (headless 120/162/238 mutually identical), then
+        # require the last drawn image to equal it exactly — image index
+        # is not a frame count under catch-up pacing.
         from PIL import Image
-        im = Image.open(ref).convert("RGB")
-        pxl = im.load()
+        refs = {}
+        for f in (120, 162, 238):
+            ref = "/tmp/opencode/t4ux.ref%d.png" % f
+            subprocess.run([BIN, "--headless", "--frames", str(f),
+                            "--screenshot", ref, ROM], check=True,
+                           stdout=subprocess.DEVNULL)
+            refs[f] = Image.open(ref).convert("RGB").tobytes()
+        static = len(set(refs.values())) == 1
+        w, h = sA.sizes[idx]
         sx, sy = w // 160, h // 144
         same = tot = 0
         for y in range(h):
             for x in range(w):
                 o = (y * w + x) * 3
                 tot += 1
-                if tuple(px[o:o + 3]) == pxl[x // sx, y // sy]:
+                if tuple(px[o:o + 3]) == tuple(refs[162][(y // sy) * 160 * 3 + (x // sx) * 3:(y // sy) * 160 * 3 + (x // sx) * 3 + 3]):
                     same += 1
-        verdict(same == tot, "run A: settled picture == headless --screenshot at %d frames" % (idx + 1),
-                "%d/%d px (%.1f%%)" % (same, tot, 100.0 * same / tot))
+        verdict(static and same == tot,
+                "run A: settled picture == headless --screenshot (static phase 120/162/238)",
+                "%d/%d px (%.1f%%), static=%s" % (same, tot, 100.0 * same / tot, static))
     open("/tmp/opencode/t4ux.gridA.txt", "w").write(
         "\n".join("".join(r).rstrip() for r in sA.grid))
     # Run B: Enter into the floor one key at a time, resize wider, watch help, q.
