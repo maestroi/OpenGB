@@ -3,7 +3,8 @@
 Goal 3 headless save states (`--save-state FILE` / `--load-state FILE`).
 
 - **File format (verified, our build)**: `OGBS` magic + u16 LE format
-  version (2 since M3) + u32 LE payload length + u32 LE FNV-1a checksum
+  version (3 since M4a; 2 since M3) + u32 LE payload length + u32 LE
+  FNV-1a checksum
   of the payload + payload = `Gb::save_state()` bytes, written
   atomically (temp file + rename) so a crash never destroys the previous
   state (GOAL "Conventions"). A version-1 file is a foreign version,
@@ -11,9 +12,19 @@ Goal 3 headless save states (`--save-state FILE` / `--load-state FILE`).
 - **Payload (verified)**: CPU registers + IME/halted/ei_delay + deferred
   timer access, then MMU (VRAM/WRAM/HRAM/IO/OAM, IE, sys counter,
   timer_prev/reload_in, buttons, serial state, mapper registers, cart
-  RAM, DMA progress, ppu_mode), then PPU (line_cycles, ly, frame,
-  colors, window_line, wy_latched, mode), then the log skip flag. ROM,
+  RAM, DMA progress, ppu_mode; since M4a also CRAM (2×64 B), BGDPI/OBDPI,
+  SPD/double-speed, VDMA (src/dst/left/active/hdma/report) and stop
+  pause), then PPU (line_cycles, ly, frame,
+  colors, rgb, window_line, wy_latched, mode), then the log skip flag. ROM,
   mapper kind and log_mode come from the cartridge/CLI, not the file.
+- **Decoder tool (verified, our build)**: `tools/stateinfo/stateinfo.py
+  STATE [STATE2]` prints the header (magic, version, payload length,
+  FNV-1a verdict) and the tagged payload fields; two files → `identical`
+  or the first differing field. Decodes the v3 layout in gb-core
+  write_state order; trap found while building it: WRAM is 8×0x1000
+  (0x8000), not 0x2000 — a mis-sized blob shows up as `<trailing>`
+  bytes, and the payload total can still match by coincidence (WRAM
+  +24576, cart RAM −24576 cancel).
 - **Refusals (verified, our build; M3)**: cartridge-title mismatch →
   `state is from another game` (rc 1); cut-off file → `state file is
   cut off`; changed bytes → `state file is damaged (checksum mismatch)`
