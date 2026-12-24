@@ -24,7 +24,11 @@ Goal 3 headless save states (`--save-state FILE` / `--load-state FILE`).
   write_state order; trap found while building it: WRAM is 8×0x1000
   (0x8000), not 0x2000 — a mis-sized blob shows up as `<trailing>`
   bytes, and the payload total can still match by coincidence (WRAM
-  +24576, cart RAM −24576 cancel).
+  +24576, cart RAM −24576 cancel). Second trap (QA-found, fixed):
+  cpu.rs write_state emits `a,f,b,c,d,e,h,l` (f second, and
+  cpu.rs:414 `f = z<<7|n<<6|h<<5|c<<4` so f's low nibble is always 0)
+  and WriteInc (kind 7) writes value before delta (cpu.rs:193-197);
+  test_stateinfo.py now pins both against those source facts.
 - **Refusals (verified, our build; M3)**: cartridge-title mismatch →
   `state is from another game` (rc 1); cut-off file → `state file is
   cut off`; changed bytes → `state file is damaged (checksum mismatch)`
