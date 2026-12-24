@@ -19,8 +19,9 @@ Related: [[CGB Colour]], [[MBC5 Names]], [[Acceptance Checks]].
   colour).
 - **Controls work** (**verified**: our build, headless `--input` diffs against
   the play screen: BTN_RIGHT moves the cursor 402 px, BTN_A (X) swaps 404 px,
-  BTN_START (Enter) shows the pause overlay 11776 px; readme: PAD move, A
-  swap, B rotate, Start pause).
+  BTN_B (Z) rotates 258 px (0 px with the press removed — the leg fails if B
+  breaks), BTN_START (Enter) shows the pause overlay 11776 px; readme: PAD
+  move, A swap, B rotate, Start pause).
 - **The title-screen halt is the game's, not a stuck CPU** (**verified**: our
   build + disassembly): no-input `--dump-state` gives `pc=007B halted=true`
   at every frame count — the game's own power-save loop; its code stub at
