@@ -172,4 +172,11 @@ bytes are `[3, 5, 8, 13, 21, 34]`).
   Audit of the other two part-3 names: M7-move (CHECKS.md:351) and M8
   (:376) retirements are already exact plan-name, one-successor. Related:
   [[Terminal Layout]], [[Loop Resets and Orphaned Checks]].
+- **verified** (2026-12-24, speed fix): `checks/m10_local.sh` no longer
+  re-runs `./checks/acceptance-m10.sh` — that proof lives in `ci-local`
+  (which the DONE gate runs anyway), so the gate builds the fresh clone
+  once, not twice. All m10-local assertions of its own kept (fresh-clone
+  release binary, play/key/picture legs, `m10-local: ok`); the check ran
+  green end-to-end (`play: 20 steps passed`, 98 non-white rows, rolled=r2)
+  and is script-shape locked by `checks/test_m10_local_script.py`.
 - **verified** (our build): PLAN.md line 75's gate check quoted M3b with a `'\''` apostrophe escape, fragile under the loop's `sh` extraction (`sh: Syntax error: "(" unexpected`) even though bash parsed it; double-quoting that one name gives the identical argv, `sh -n`/`bash -n` both OK, and `sh` running the gate part prints `gate: every acceptance check passes`. The CHECKS.md part-1 retirements themselves (34a5feb) were already exact-name, one-successor, duplicate-free on re-audit.

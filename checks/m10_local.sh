@@ -5,27 +5,25 @@
 # or published release is required or permitted (PLAN.md header local-proof
 # ruling).
 #
+# (workflows/version/README/CHANGELOG proof stays in `ci-local` and
+# `acceptance-m10`, which the DONE gate runs anyway — this script must not
+# re-run them, or the gate builds the fresh clone twice.)
 # Legs:
-#  1. ./checks/acceptance-m10.sh — workflows parse, the release workflow
-#     declares its v* trigger + opengb asset, CI fetches/runs Mooneye +
-#     mem_timing, the manifest version re-proves from a fresh clone.
-#  2. A fresh clone's RELEASE opengb binary plays roms/libbet.gb through
+#  1. A fresh clone's RELEASE opengb binary plays roms/libbet.gb through
 #     `openloop play --size 160x80 --pace 0` (t6 floor-entry timing: the
 #     title is responsive ~9 s in, Start, then ~12 s to the seeded floor —
 #     a single Enter right after `wait LIBBET` lands in the copyright
 #     phase, NOTES.md part-3).
-#  3. Key leg: at least one arrow roll differs from the rest capture (the
+#  2. Key leg: at least one arrow roll differs from the rest capture (the
 #     floor is seeded `rand() ^ nmis`, so one direction can be walled —
 #     the check tries all four, as checks/m8.sh did).
-#  4. Picture leg (re-specified): the rest capture is the tutorial floor
+#  3. Picture leg (re-specified): the rest capture is the tutorial floor
 #     under a t6-style structural judge (checks/m10_local.py), thresholds
 #     measured on the current build — NOT the old `lookshape.py 64`, which
 #     no boot phase can reach (play scene tallest 82x13, headless floor
 #     160x51; NOTES.md part-3 re-verification).
 set -eu
 cd "$(dirname "$0")/.."
-
-./checks/acceptance-m10.sh
 
 CLONE=/tmp/opencode/m10-local
 EVID="$(git rev-parse --git-dir)/openloop-evidence"
