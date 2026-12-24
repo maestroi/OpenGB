@@ -1,75 +1,107 @@
-# PLAN.md — OpenGB (`opengb`)
+# PLAN.md — OpenGB goal 3: save states, Game Boy Color, game list
 
-## Shape of the ladder (how the required order maps onto ACCEPTANCE.md)
+Shape: walking skeleton (`M1a`) → MVP (ACCEPTANCE **M1**) → deepen one ACCEPTANCE
+milestone at a time (M2–M9) → release prep → final `M10 [ux]` release play.
+Labels are the ACCEPTANCE.md milestone an item delivers, never plan order. A
+session works on an item until its `(check: ...)` passes; items may take several
+sessions. Each item's check tests only what that item adds — the DONE gate
+re-runs every check at the end.
 
-- **Walking skeleton = M1a → M1b → M1.** The thinnest path through every module in
-  ARCHITECTURE.md — `cartridge → cpu / mmu / ppu → gb` (gb-core) then `main` → `term` /
-  `graphics` (the renamed CLI crate) — from a ROM on disk to what the user sees: M1a renames
-  `gb-cli` to `opengb` and re-proves the headless end-to-end run (a 160×144 screenshot), M1b
-  shows the same run in the terminal with the key map and status line, M1 completes
-  ACCEPTANCE M1. The previous goal already built this stack as `gb-cli`, so the skeleton
-  re-proves it under the new name rather than rebuilding the core from scratch.
-- **MVP = M1.** A real program (`roms/libbet.gb`, and `dmg-acid2` pixel-identical headless)
-  runs and is played in the intended frontend — the terminal. The first `[ux]` comes
-  immediately after M1, not after the headless-only M1a.
-- **Deepen correctness = M2–M6**, simplest ground truth first: MBC5/MBC3 banking against
-  Mooneye's `emulator-only/` ROMs, then timer → DMA/interrupts → Blargg `mem_timing`, then
-  battery `.sav` persistence, then pause/steady speed.
-- **Real games = M7–M8** (Tobu Tobu Girl, then Renegade Rush), each fetched + `--info`
-  first, then its reference screen, then play and save-survives-restart.
-- **Polish and exact conformance last = M9** (errors + legacy regressions), **M10**
-  (CI/docs/version bump), **Release prep**, then **M11** the release play. The milestones
-  are not all done before a person can use the release.
-- **Labels.** Every completing item carries the ACCEPTANCE.md milestone it delivers
-  (`M4` completes ACCEPTANCE M4); steps on the way carry that milestone plus a letter
-  (`M3a`, `M3b`, then `M3`). Items are never numbered in plan order. `[checks]`, `[devops]`
-  and `[ux]` items serve no single milestone and carry no M label, except the final
-  release play, which is **M11** (numbered after the last ACCEPTANCE milestone, M10).
-- **Checks.** The `[checks]` increment builds `checks/acceptance-m1.sh` … `checks/acceptance-m10.sh`,
-  one small script per ACCEPTANCE milestone; each exits 0 exactly when its milestone is
-  met and none tests PLAN.md or the loop's own files. Milestone items are proven by
-  running their own script; rung items use inline commands. An item's check tests only
-  what that item adds — never another item's check (the DONE gate re-runs every check at
-  the end). The pre-existing `checks/m1.sh` … `checks/m9.sh` are the previous goal's
-  scripts under a different numbering (M1 = workspace build, M9 = old CI) and are not
-  reused or re-run by this plan; do not wire them into `acceptance-m*.sh`.
-- **Ruling (tags / releases / merges).** GOAL.md "Done means" and ACCEPTANCE M10 speak of
-  a new release on a `v*` tag and a published GitHub Release. A person merges and pushes
-  tags, so no check may require a tag, a merge or a published release. The release is
-  proved locally instead: the release workflow exists, parses and declares its `v*` tag
-  trigger and `opengb` asset, a fresh clone builds, and a local build with the manifest's
-  version prints it. Any pre-existing CHECKS.md entry whose check needs a pushed tag,
-  published release or merged PR is retired by the item that first encounters it
-  (`- **<old>** retired (superseded by <new>): <why>` in CHECKS.md), not carried into this
-  plan. The same local-proof ruling applies to ACCEPTANCE M10's CI wording.
-- **Test data.** `roms/dmg-acid2.gb` + `roms/libbet.gb` are committed; `roms/tobu.gb`
-  (sha1 `8a8f3c1f21f903ea5a7df8fc8b0a6aa5a602e150`, Tangram Games credit in
-  `roms/LICENSES.md`) is committed in M7a. Renegade Rush (sha1
-  `16a3534909c8c932896ebd12a6745d334a6b3278`), the Mooneye zip (sha1
-  `768e70e097b0f34a0fbde12bb46bcf58365696fb`) and Blargg's `mem_timing.gb` are
-  download-only into git-ignored `test-roms/` from their REFERENCES.md URLs and are never
-  committed; `.sav` files are never committed. `checks/fetch-mooneye.sh` (M2b) downloads
-  and sha1-verifies the Mooneye zip; `checks/run-mooneye.sh` runs one or more Mooneye
-  ROMs headless and exits 0 exactly when each one's serial bytes are the Fibonacci pass
-  protocol `3, 5, 8, 13, 21, 34` (failure is `$42` six times). The exact final serial
-  text of `mem_timing.gb` is recorded in `checks/acceptance-m4.sh` from a real run, not
-  guessed.
-- **UX groups.** `[ux]` after M1 (MVP in the terminal), after M6 (cartridges, timing,
-  saves and pause complete — a fully usable product), and after M8 (both target games
-  playable). M2–M4 are headless-only and get no `[ux]`. `[ux]` items have no shell
-  check: the blind tester play and its report are the check.
-- **Constraints.** Rust workspace `gb-core` (pure, no I/O, no unsafe) + the CLI crate
-  renamed to `opengb`, no emulation crates. MBC3 clock registers hold what was written
-  and never tick; sound, GBC/SGB, boot ROM and save states are non-goals.
+Rulings (recorded here):
 
-## Items
+- **Local-proof ruling.** No check may require a tag, a push, a merge or a
+  published release (a person does those after this goal). GOAL.md's "Done
+  means" `v*` tag and ACCEPTANCE M9's tag wording are delivered locally: M9
+  bumps the version and leaves `release.yml` ready; a person pushes the tag.
+  The CHECKS.md entry `version-bump` pins `opengb 0.2.0`; M9 updates the
+  `version_bump` test's expected version to the new manifest version in the
+  same increment, so that old pin stays green instead of being retired.
+- **Check-script naming.** `checks/acceptance-m*.sh` and `checks/m*.sh` belong
+  to the previous goal's milestones (see CHECKS.md) and are not reused or
+  re-run by this plan. This goal's one script per ACCEPTANCE milestone is
+  `checks/g3-m1.sh` … `checks/g3-m9.sh` (goal 3; goals/ holds 01 and 02).
+- **Fix items.** `- [ ] fix: ...` items are added only for one failing or weak
+  check after a milestone closed; none are planned up front.
+- **[ux] items** are played by a fresh tester blind to the author's notes; the
+  play is the check, so they carry no `(check: ...)` command.
+- **Harness merged into the milestones.** The separate nine-script "Check
+  harness" item is deleted: nine acceptance scripts in one item is a
+  subsystem-sized milestone, and its red-first premise is false for
+  `g3-m1.sh` (M1a already landed the split==whole mechanism, CHECKS
+  `save-state`). Each milestone item lands its own `checks/g3-mN.sh` as its
+  check, red-first while its feature is absent.
+- **Item checks test only what the item adds.** M1's script proves the
+  libbet + RenegadeRush equalities and the `--log` equality for all three
+  (tobu's PNG/`--dump-state`/`.sav` equality stays pinned by the `save-state`
+  CHECKS bullet, not re-run); M4's script proves the colour legs only —
+  earlier goals' ROM regressions stay in their own CHECKS bullets and the
+  DONE gate, not re-run inside `g3-m4.sh`.
+- **Release-prep check strengthened.** Its old single grep (`## <manifest
+  version>` in CHANGELOG.md) passes trivially today (## 0.2.0 exists) and
+  after M9; it now also requires README to document `--save-state`,
+  `--load-state`, F5, F9, `.sav`, colour and the game list (GOAL "Done
+  means": README explains save states, what they do to the `.sav`, colour
+  games, the game list).
+- **CI regression item deleted (this run).** The disputed item's premise is
+  false: the PR's red CI is account billing ("The job was not started because
+  recent account payments have failed or your spending limit needs to be
+  increased", runs 51580220901 / 51582913506 / 51583168488; wiki/CI Billing
+  Failure.md) — only a person can fix it, the same category as the local-proof
+  ruling's tag/push/merge; no code defect is evidenced (the new `g3-m1.sh` step
+  and `./verify.sh` both pass on a fresh clone of the merged tree, headless).
+  Every local rewrite would only re-run checks that already exist ([devops]'s
+  fresh-clone workflow proof, the `g3-m1` CHECKS bullet, M9's CI-legs proof),
+  so the item is deleted as a duplicate of M9's local CI proof — GOAL.md's
+  "CI also runs outcomes 1, 3, 4 and 7 headless" stays with M9 — and it no
+  longer holds M2 behind a human-only fix.
+- **Tool item + M7 cause refresh (this run).** The last 3 sessions' 81 hand
+  `python3 -`/`python3 ` calls decoded state/log output while debugging M4a
+  (no helper reads a `.state` file), so one `tool:` item lands
+  `tools/stateinfo/stateinfo.py` above M4b. The M7 item's payload-gap cause
+  is refreshed to the post-M4a fact (v3 carries VRAM/WRAM banks, CRAM, SPD,
+  VDMA; the wiki/Save States list is pre-M4a) — its split==whole check and
+  the M4b/M4c→M7 order are unchanged. No fix/re-verify items: the loop
+  recorded 118 pass / 0 fail and the three never-run checks are archived
+  `- [x]` items whose outputs planning does not need.
+- **M4c `boot_regs-cgb` ruled away, item deleted (this run).** GOAL outcome 4's
+  "Mooneye's `misc/boot_regs-cgb` pass" contradicts GOAL's own clauses and no
+  build can meet it, so the M4c item is deleted. Derivation, quoting the lines
+  it uses and counting every way GOAL allows to tell the two ROMs apart:
+  `misc/boot_regs-cgb.gb` and `acceptance/boot_regs-dmgABC.gb` both carry
+  `$0143=0` with identical boot-relevant header fields (title `mooneye-gb `,
+  type/size/RAM/destination `00 00 00 01`, licensee/version — verified from the
+  ROM bytes; only the header-checksum byte `$014E` differs, and it is no boot
+  input GOAL keys on). GOAL line 24: "Without bit 7 the game is grey only" →
+  both run in grey mode. GOAL line 25: "In grey mode the start values stay as
+  they are now" → the DMG set dmgABC asserts, which GOAL line 16 ("all test ROMs
+  of the earlier goals still pass", the `dma-interrupts` DONE-gate bullet runs
+  dmgABC through the same flag-less `run-mooneye.sh`) requires to keep passing.
+  boot_regs-cgb demands the CGB-compat set (A=$11 F=$80 C=$00 E=$08 H=$00
+  L=$7C) for that same `$0143=0` input. Every distinguishing way fails: `$0143`
+  bit 7 is 0 on both; a grey/colour console choice is a non-goal (line 50) and
+  exists in no GOAL fact; the boot ROM is a non-goal (line 50); the remaining
+  header fields are identical; keying on the ROM's own code is not a hardware
+  input GOAL allows (wiki/Mooneye Boot Regs rules it out). The CGB-compat boot
+  values the clause wanted are already pinned by M4a's `cgb_boot` unit test
+  (CHECKS `g3-m4a`), so nothing is lost. The M4 gate is discharged by the landed
+  `g3-m4a` + `g3-m4b` CHECKS bullets plus the DONE gate's earlier-ROM
+  regressions; a separate `checks/g3-m4.sh` would only re-run those (an item's
+  check tests only what it adds), so none is landed. This rules away a
+  self-contradictory GOAL clause by derivation — it does NOT lower the clause to
+  our build's number, and the other M4 legs keep their strict checks.
 
-
-- [!] M7b-2 Rework serial transfer handling as a whole in `gb-core/src/mmu.rs` (`Mmu::write`/`Mmu` IO handling for $FF01 SB / $FF02 SC) ticked from `gb-core/src/gb.rs`'s per-step interleave, as diagnosed in M7b-2b (not a guess and not `ppu.rs` rendering or MBC1 banking): a SC write with bit 7 set starts a transfer without immediately clearing SC bit 7, setting IF bit 3, or emitting `serial_out`; an internal-clock transfer (SC bit 0 = 1) completes after 4096 cycles by clearing SC bit 7 and setting IF bit 3, an external-clock transfer (SC bit 0 = 0, as Tobu's $01BC/$351E writes use) never auto-completes, and clearing SC bit 7 or re-arming SC cancels any pending completion; include the regression tests for internal completion timing, external-clock non-completion, and cancel/re-arm in the same increment (e.g. `gb-core/tests/serial_timing.rs`) so `verify.sh` passes, preserving dmg-acid2/libbet/Mooneye behaviour; headless screenshot then matches `screenshot1.bmp` from REFERENCES.md (wiki: Acceptance Checks — the `grey` conversion is verified; do not weaken the check to non-blank or re-record the golden) (check: `curl -fsSL -o /tmp/opencode/tobu-ref.bmp https://raw.githubusercontent.com/gbdev/database/master/entries/tobutobugirl/screenshot1.bmp && cargo build --release -p opengb && ./target/release/opengb --headless --frames 600 --screenshot /tmp/opencode/tobu.png roms/tobu.gb && python3 -c "from PIL import Image; Image.open('/tmp/opencode/tobu-ref.bmp').convert('RGB').save('/tmp/opencode/tobu-ref.png')" && python3 checks/png.py grey /tmp/opencode/tobu-ref.png /tmp/opencode/tobu-ref-grey.png && python3 checks/png.py cmp /tmp/opencode/tobu.png /tmp/opencode/tobu-ref-grey.png | grep -q '^identical' && ./verify.sh`)
-
-
-- [x] regression [done-gate]: 1 check(s) fail at the DONE claim: `cargo build --release -p opengb && ./checks/acceptance-m7.sh > /tmp/opencode/m7-high-score.log 2>&1 && grep -q '^m7: high-score ok$' /tmp/opencode/m7-high-score.log && grep -q '^m7: ok$' /tmp/opencode/m7-high-score.log && ./verify.sh` (part 6 of 6, the other parts are their own items; one cause can be behind several). Start with `.git/openloop-gate-failures-6.md`: it holds the output each one failed with, so do not run them all to see them fail. Work on a few at a time, quickest first, commit after each group, and re-run only those you worked on, as `/home/openloop/.local/bin/openloop gate '<name>'` with the name from that file (never the bare gate: it runs every check and can outlast your session; the loop runs this item's checks together when you finish). First compare each with GOAL.md and the goal changes in TICKETS.md: they win over a check from an earlier goal. One that demands what they have since changed (an old default, count or limit) is outdated: never change the product back for it, retire it (below). Make the others pass together without weakening any; if two contradict (fixing one breaks another), change the outdated one's files or layout so both hold, and say which in NOTES.md. Retire an outdated one, when GOAL.md or a goal change settles it, by adding `- **<old>** retired (superseded by <new>): <why, quoting GOAL.md>` to CHECKS.md, with <old> as named in that file and <new> an active CHECKS.md check of what is asked now (it holds only while <new> passes). (check: `/home/openloop/.local/bin/openloop gate 'plan M7-high-score Tobu high score survives quit and restart: rep'`)
-- [x] fix: Speed the debug test leg without touching the loop-protected `verify.sh` (the last attempt failed with "session modified verify.sh, which is not allowed", not on a timeout) — add `[profile.dev] opt-level = 2` to the workspace `Cargo.toml`, so the `cargo test --workspace` that `verify.sh:16` runs and the debug `CARGO_BIN_EXE_opengb` it builds for `tobu_dash`/`tobu_dashdiag` (93.53s/93.22s, still running at 560s) are optimised, with the same workspace tests and same assertions, no test excluded, skipped or split out, and `cargo build --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --all --check` unchanged; do not edit `verify.sh`. (check: `grep -qE '^\[profile\.dev\]' Cargo.toml && grep -qE '^opt-level = 2' Cargo.toml && cargo test --workspace --test tobu_dash --test tobu_dashdiag && ./verify.sh`)
-- [x] fix: Guard the `Cargo.toml` speed-up inside `checks/m1.sh` and prove the whole M1 gate finishes inside the loop's 10m0s item limit — add one grep in `checks/m1.sh` (before `cargo build`) asserting `Cargo.toml` still has `[profile.dev]`/`opt-level = 2`, keeping its existing `Cargo.toml`/`gb-core`/`opengb`/`unsafe` greps, the `cargo build --workspace` and `./verify.sh` legs, every test and assertion unchanged, with no time bound added and no test dropped, skipped, split out or weakened to a build-only pass; do not edit `verify.sh`. (check: ./checks/m1.sh)
-- [x] [checks] Rework the terminal/graphics done-gate area as a whole — `opengb/tests/kitty_graphics.rs` frame alignment under catch-up pacing together with the CHECKS.md terminal/graphics retirement registry — not by splitting it into a kitty fix and a registry fix, not by restoring `gb-cli`, and not by re-investigating (the diagnosis is recorded in NOTES.md: catch-up pacing steps >1 frame per slow draw, so `frames=150` assumed image==frame and diffed 32448 px, while scanning `Gb` by elapsed wall time gives diff 0; and the gate registry matches only `- [x]` PLAN items, so the `- [!]` M7b-2 retirement could not register in any bold form). The area must end with both behaviours holding together, without weakening any check: (1) `kitty_probe_gets_real_pixel_frames_matching_headless` derives the expected headless frame from the number of frames actually elapsed since spawn (bounded in-process `Gb` scan, as already begun at `opengb/tests/kitty_graphics.rs:380`) and proves the last kitty image pixel-identical (diff 0) to that headless frame deterministically even under CPU load, with `t6_kitty`'s exact title leg, `gfx_alt`, `t2_sizes`, `libbet_title` and `./checks/acceptance-m8.sh` unchanged and green; (2) every terminal/graphics done-gate name in `.git/openloop-gate-failures-1.md` has either exactly one registrable CHECKS.md retirement (bold matching a `- [x]` PLAN item in the gate's form, exactly one active successor such as `kitty-graphics`/`gfx-alt`/`t2-sizes`/`libbet-title`/`m8-renegade-play`, why quoting GOAL.md) or, where the registry cannot match it, no entry at all with its substance pinned by that active successor (as done for M7b-2 via `serial-timing` + the 1916-frame `acceptance-m7.sh` leg). Fix exactly what a single run of the two gate names names, in `opengb/tests/kitty_graphics.rs` and/or CHECKS.md (never change the product back for an outdated check), commit the change with its NOTES.md record, and re-run only those two gate names together. (check: `/home/openloop/.local/bin/openloop gate 'plan [checks] Retire/repoint the terminal/graphics done-gate chec' 'plan M1 Workspace builds clean: cargo workspace with gb-core p'`)
-- [x] regression [done-gate]: 2 check(s) fail at the DONE claim: `grep -q 'M7b-2.*retired (superseded by' CHECKS.md && cargo test -q -p gb-core --test serial_timing --test serial`; `python3 checks/t4_ux.py`. Start with `.git/openloop-gate-failures-1.md`: it holds the output each one failed with, so do not run them all to see them fail. Work on a few at a time, quickest first, commit after each group, and re-run only those you worked on, as `/home/openloop/.local/bin/openloop gate '<name>'` with the name from that file (never the bare gate: it runs every check and can outlast your session; the loop runs this item's checks together when you finish). First compare each with GOAL.md and the goal changes in TICKETS.md: they win over a check from an earlier goal. One that demands what they have since changed (an old default, count or limit) is outdated: never change the product back for it, retire it (below). Make the others pass together without weakening any; if two contradict (fixing one breaks another), change the outdated one's files or layout so both hold, and say which in NOTES.md. Retire an outdated one, when GOAL.md or a goal change settles it, by adding `- **<old>** retired (superseded by <new>): <why, quoting GOAL.md>` to CHECKS.md, with <old> as named in that file and <new> an active CHECKS.md check of what is asked now (it holds only while <new> passes). (check: `/home/openloop/.local/bin/openloop gate 'plan [checks] Retire/repoint the M7b-2 done-gate check: do not re' 't4-ux'`)
+- [x] [ux] re-check: `.state` files ignored — the save-state play that showed `roms/tobu.state`/`roms/libbet.state` untracked after F5, and the fix item's check; no other fault filed
+- [x] M3 Bad states are refused — a state of another game, a cut-off file, changed bytes and a foreign format version each give one line saying what is wrong; in-game the game simply goes on, with `--load-state` exit code 1; never a panic, never a half-loaded game: (check: `./checks/g3-m3.sh`)
+- [x] M4a Colour games render in colour — `cgb-acid2.gbc` (fetched per REFERENCES.md, sha1 c2514e74e80e10b5a6294ff49ece4ac58ca2ef0d) boots as CGB and draws its picture in colour: the headless `--screenshot` is a colour PNG and pixel-identical in colour to its `reference.png` (fetched per REFERENCES.md, 160x144) judged by the independent `checks/png.py cmp`; CGB mode (header $0143 CGB flag, CGB boot, colour PPU in `gb-core/src/ppu.rs`: BCPS/BCPD/OBPS/OBPD palettes, VRAM/OAM banks, BGP/OBP0/OBP1) lands with its red-first unit test in the same increment, and `checks/g3-m4a.sh` + its CHECKS.md bullet land: (check: `./checks/g3-m4a.sh`)
+- [x] tool: `tools/stateinfo/stateinfo.py` decodes and compares OGBS save-state files — the last 3 sessions spent 81 hand `python3 -`/`python3 ` calls decoding state/log output while debugging M4a, and M7's payload equality will need field-level state compares no existing helper does (`tools/disasm` disassembles ROMs, `checks/png.py` compares PNGs, `--dump-state` dumps the live machine, none reads a `.state` file): standalone python3 tool (never part of the build), `python3 tools/stateinfo/stateinfo.py STATE [STATE2]` prints the header (OGBS magic, format version, payload length, checksum verdict) and the tagged payload fields, and with two files prints `identical` or the first differing field; usage noted in TOOLS.md: (check: `cargo build -q -p opengb && ./target/debug/opengb --headless --frames 10 --save-state /tmp/opencode/si1.state roms/tobu.gb && ./target/debug/opengb --headless --frames 20 --save-state /tmp/opencode/si2.state roms/tobu.gb && python3 tools/stateinfo/stateinfo.py /tmp/opencode/si1.state /tmp/opencode/si2.state | grep -q differ && python3 tools/stateinfo/stateinfo.py /tmp/opencode/si1.state /tmp/opencode/si1.state | grep -q identical`)
+- [x] M4b Double speed and Blargg `interrupt_time` pass — the double-speed switch (KEY1 $80 / STOP) and CGB interrupt timing land in gb-core, and `interrupt_time.gb` (fetched per REFERENCES.md, its `.s` source says what it measures) reports its pass over `--serial` at normal AND double speed; `checks/g3-m4b.sh` + its CHECKS.md bullet land: (check: `./checks/g3-m4b.sh`)
+- [x] M5 Geometrix plays in colour — starts, its title and play screens have the colours of the two upper pictures of its `screenshots.png`, arrows move the cursor / `X` swaps / `Enter` pauses, and a headless run renders without error with PC advancing in the dump: (check: `./checks/g3-m5.sh`)
+- [ ] [ux] Colour play — a fresh tester, blind to the author's notes, plays Geometrix in the terminal in colour and reports whether a colour Game Boy game looks and plays the way a person expects from this kind of product (no check: the play is the check)
+- [ ] M6 µCity starts and saves — starts (A=$11 at power-on), picture matches its screenshot1.png, Select opens the build menu, builds a road and a power plant, saves the city in the game, quits, relaunches and loads it back; the `.sav` written on quit matches the saved city: (check: `./checks/g3-m6.sh`)
+- [ ] [ux] µCity play — a fresh tester, blind to the author's notes, starts a city in µCity, builds a road and a power plant from the build menu, saves the city in the game, quits, starts again and loads it, and reports whether the experience is what a person expects (no check: the play is the check)
+- [ ] M7 States work in colour — M1's split/whole equality (same screenshot, same `--dump-state`, same `--log` lines for the second half) holds for ucity.gbc and geometrix.gbc. Per wiki/State of M7's common thread (judging at a fixed frame/screen the ROM had not reached): that cause is ruled out here — split==whole compares the same ROM at the same frame count, no fixed-phase premise (DIRECTION ruling); the cause this item removes is the remaining colour state-payload gap — wiki/Save States' payload list predates M4a (it still says version 2); M4a's v3 already carries VRAM/WRAM banks, CRAM, SPD, VDMA (CHECKS `g3-m4a`), so what is unverified is the rest of the colour fields (palette-index/BCPS–OBPD access state, SVBK, the double-speed behaviour M4b lands) — M4b is landed and verified (`g3-m4b`) and M4c is ruled away (boot_regs-cgb, ruling above), so verifying these remaining colour fields falls to M7; if that cause is right, a correct run shows byte-identical screenshots, `--dump-state` reports and `--log` tails for both colour ROMs: (check: `./checks/g3-m7.sh`)
+- [ ] M8 Folder game list — `opengb` alone lists the folder's `.gb`/`.gbc` files with file name and cartridge title, sorted; Up/Down choose, `Enter` starts, `Esc`/`q` quit; no games in the folder or not run in a terminal: one line saying so and exit code 1: (check: `./checks/g3-m8.sh`)
+- [ ] [ux] Game-list play — a fresh tester, blind to the author's notes, runs `opengb` in a folder of several games, starts one from the list without typing its name, plays it and quits, and reports whether the list is what a person expects (no check: the play is the check)
+- [ ] M9 Ship the goal locally — minor version bump (root `Cargo.toml` → `0.3.0`, `--version` prints it), `ci.yml` runs the headless outcome legs (g3-m1/m3/m4a/m4b/m7) with the ROMs downloaded from their REFERENCES.md URLs, `release.yml` publishes `opengb` on a `v*` tag (a person pushes the tag — local-proof ruling), CHANGELOG has a `## 0.3.0` section listing save states, Game Boy Color and the game list; the `version_bump` test's pin moves to `0.3.0` in the same increment so the old CHECKS entry stays green: (check: `cargo build --release -q -p opengb && ./target/release/opengb --version | grep -q '0\.3\.0' && grep -q '^## 0\.3\.0' CHANGELOG.md && grep -q 'g3-m' .github/workflows/ci.yml && python3 -c "import yaml;[yaml.safe_load(open(f)) for f in ('.github/workflows/ci.yml','.github/workflows/release.yml')]"`)
+- [ ] [devops] Release prep: README covers every user-facing feature of GOAL.md (save states incl. `--save-state`/`--load-state`/F5/F9 and what they do to the `.sav`, colour games, the game list), CHANGELOG.md has this goal's section for a version newer than the last release, ARCHITECTURE.md and TRY-IT.md match the code (check: `grep -q "## $(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)" CHANGELOG.md && grep -q -- '--save-state' README.md && grep -q -- '--load-state' README.md && grep -q 'F5' README.md && grep -q 'F9' README.md && grep -q '\.sav' README.md && grep -qi 'colour' README.md && grep -qi 'game list' README.md`)
+- [ ] M10 [ux] Release play: a fresh tester, blind to the author's notes, installs the product the way the README says and uses it like a first-time person (for a game: plays it), and judges whether it is what such a person expects (no check: the play is the check)

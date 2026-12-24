@@ -13,6 +13,16 @@ download at test time into the git-ignored `test-roms/` (see checks/fetch-test-r
   verified 2026-12-17 on download).
 - Used as: the PPU test ROM (M3/M4 picture reference runs).
 
+## cgb-acid2.gbc
+- Upstream: https://github.com/mattcurrie/cgb-acid2 (release v1.1 asset
+  `cgb-acid2.gbc`), Matt Currie.
+- Licence: MIT — https://raw.githubusercontent.com/mattcurrie/cgb-acid2/master/LICENSE
+  (copyright Matt Currie; "the Software" provided as is, no warranty).
+- sha1 c2514e74e80e10b5a6294ff49ece4ac58ca2ef0d (recorded in REFERENCES.md,
+  verified 2026-12-24 on commit).
+- Used as: the CGB boot + colour picture ground truth (M4a; its reference.png
+  is fetched at check time, not committed, like reference-dmg.png).
+
 ## libbet.gb
 - Upstream: https://github.com/pinobatch/libbet (release v0.08 asset `libbet.gb`),
   Damian Yerrick, "Libbet and the Magic Floor".

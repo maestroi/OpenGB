@@ -48,7 +48,13 @@ crates, `gb-core` does no I/O):
   dmg-acid2 rewrites LCDC/WX/SCX per line through LYC interrupts, so a
   line must be drawn with the state its own CPU phase left behind;
   `cycles_until_mode_change` / `sync_mode` expose mode 2/3 boundaries
-  (80/252 cycles) and the current STAT mode to the MMU.
+  (80/252 cycles) and the current STAT mode to the MMU. `state.rs`: the
+  save-state payload (goal 3) — little-endian `Writer`/`Reader` byte
+  helpers plus `write_state`/`read_state` on `CpuState`, `Mmu` and `Ppu`
+  (every field that decides what happens next: registers, memories, IO,
+  timer counter state, serial, mapper registers and cartridge RAM, DMA
+  and PPU progress); a state of another game (cartridge title), a
+  cut-off file or an unknown tag is one `Err` line, never a panic.
   `gb.rs`: the console — interleaves PPU and CPU **per CPU step**
   (exec → timer tick, with deferred accesses completed at their
   M-cycle → PPU advance by the same cycles, so CPU/PPU stay
@@ -68,9 +74,20 @@ crates, `gb-core` does no I/O):
   save target beside the ROM (`<ROM>.sav`, `+BATTERY` types only,
   header-$0149 size; missing = fresh, wrong-size = one stderr warning
   + fresh) and `save()` writes the raw `Gb::cart_ram()` image byte
-  for byte. `main.rs`: flags (--info/--headless/--serial/--log/--frames/--screenshot/--input/--dump-state/--help/--version),
+  for byte. `main.rs`: flags (--info/--headless/--serial/--log/--frames/--screenshot/--input/--dump-state/--save-state/--load-state/--help/--version),
   run loop, PNG write, battery load at start and save at end of
-  `--headless`. `term.rs`: integer-scale layout (the picture draws at
+  `--headless`; the state file is `OGBS` magic + format version (2) +
+  u32 payload length + u32 FNV-1a checksum + `Gb::save_state` payload,
+  written atomically (temp + rename), and `--load-state` restores
+  headless and terminal alike. `statefile.rs`: that OGBS file I/O —
+  magic, version, length and checksum validation (M3: each bad input —
+  another game, cut off, changed bytes, foreign version — is one line
+  saying what is wrong), atomic write and `state_path()`
+  (`<ROM name>.state` beside the ROM) — as its own module shared by
+  `main.rs` (`--save-state`/`--load-state`) and
+  `term.rs`'s live F5/F9 (goal 3 M2), because both the CLI and the
+  terminal key loop must read and write the same format.
+  `term.rs`: integer-scale layout (the picture draws at
   the largest whole-number scale in `s ∈ {1,2,4,8}`, each dividing 160
   and 72 evenly so every block is the same size — centred, 1:1 at
   ≥160×73; windows under 20×10 keep the clamped fractional fit),
@@ -79,7 +96,10 @@ crates, `gb-core` does no I/O):
   `Gb::step` so the framebuffer is held, game keys are ignored, and
   every draw path that shows a status line gets a `paused` flag so it
   says `PAUSED` while paused; the status line lists every key
-  including `p: pause`); the play loop installs a
+  including `p: pause`, `F5: save` and `F9: load`; F5/F9 (goal 3 M2)
+  save and restore `statefile::state_path()` live, the status line
+  confirming `STATE SAVED` / `STATE LOADED` / `NO STATE` for ~2 s); the
+  play loop installs a
   `battery::LoadedSave` at start and writes `Gb::cart_ram()` back on
   quit, and paces at 59.73 fps with `catch_up_frames` (steps every
   elapsed frame interval, draws only the latest frame — drawn frames
@@ -123,6 +143,8 @@ impl Gb {
     pub fn cart_ram(&self) -> &[u8];  // raw RAM image for the .sav file
     pub fn take_serial(&mut self) -> Vec<u8>;
     pub fn debug_state(&self) -> crate::mmu::DebugState;  // pc/halted/ime, LCDC/LY/STAT, VRAM/OAM non-zero counts, rom_bank/rom_bank_hi/mode1; render() is key=value lines
+    pub fn save_state(&self) -> Vec<u8>;  // goal 3: the whole machine moment as payload bytes
+    pub fn load_state(&mut self, bytes: &[u8]) -> Result<(), String>;  // one-line Err on another game / cut-off / unknown tag; a refused load re-applies the pre-load moment (never half-loaded, M3)
     pub fn frame_buffer(&self) -> &[u8];  // 160*144, values 0–3
 }
 ```

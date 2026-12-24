@@ -31,21 +31,52 @@ impl Gb {
     /// Post-boot DMG state per GOAL.md "Facts about the target" (Pan Docs,
     /// "Power Up Sequence"): registers as listed there, PC=$0100, IME off.
     pub fn new(cart: &Cartridge) -> Gb {
+        Self::build(cart, cart.color())
+    }
+
+    /// Always boot in DMG mode, ignoring the cartridge's CGB flag. The
+    /// gameboy-doctor log comparison runs DMG test ROMs this way: its truth
+    /// log (and INITIAL_STATE) is the DMG post-boot register set.
+    pub fn new_dmg(cart: &Cartridge) -> Gb {
+        Self::build(cart, false)
+    }
+
+    fn build(cart: &Cartridge, cgb: bool) -> Gb {
         let mut cpu = CpuState::new();
-        cpu.a = 0x01;
-        cpu.f = 0xB0;
-        cpu.b = 0x00;
-        cpu.c = 0x13;
-        cpu.d = 0x00;
-        cpu.e = 0xD8;
-        cpu.h = 0x01;
-        cpu.l = 0x4D;
+        if cgb {
+            // CGB start values (GOAL.md "Facts about the target", Pan Docs
+            // "Power-Up Sequence" CGB column): A=$11 tells the game it runs
+            // on a colour console; F has only Z set.
+            cpu.a = 0x11;
+            cpu.f = 0x80;
+            cpu.b = 0x00;
+            cpu.c = 0x00;
+            cpu.d = 0xFF;
+            cpu.e = 0x56;
+            cpu.h = 0x00;
+            cpu.l = 0x0D;
+        } else {
+            cpu.a = 0x01;
+            cpu.f = 0xB0;
+            cpu.b = 0x00;
+            cpu.c = 0x13;
+            cpu.d = 0x00;
+            cpu.e = 0xD8;
+            cpu.h = 0x01;
+            cpu.l = 0x4D;
+        }
         cpu.sp = 0xFFFE;
         cpu.pc = 0x0100;
+        let mut ppu = Ppu::new();
+        ppu.set_cgb(cgb);
         Gb {
             cpu,
-            mmu: Mmu::new(cart),
-            ppu: Ppu::new(),
+            mmu: {
+                let mut m = Mmu::with_cgb(cart, cgb);
+                m.trace = std::env::var("OGB_TRC").is_ok();
+                m
+            },
+            ppu,
             observer: None,
             skip_log: false,
         }
@@ -127,6 +158,15 @@ impl Gb {
     /// check, so an interrupted instruction still gets its line; an ISR's
     /// first instruction is never logged; nothing is logged while halted.
     fn run_one(&mut self) -> u32 {
+        // The STOP pause (CGB, 2050 M-cycles): the CPU executes nothing,
+        // DIV does not tick — only the PPU advances (Pan Docs $FF4D).
+        let pause = self.mmu.take_stop_pause();
+        if pause > 0 {
+            let t = pause.min(4);
+            self.mmu.set_stop_pause(pause - t);
+            self.ppu.step(&mut self.mmu, t);
+            return t;
+        }
         let was_halted = self.cpu.halted;
         if !was_halted && !self.skip_log {
             self.log_instruction();
@@ -264,5 +304,55 @@ impl Gb {
     /// The 160×144 framebuffer, shade indices 0–3.
     pub fn frame_buffer(&self) -> &[u8] {
         self.ppu.frame()
+    }
+
+    /// The CGB picture, 15-bit RGB per pixel; `None` in DMG mode.
+    pub fn color_frame(&self) -> Option<&[u16]> {
+        self.ppu.color_frame()
+    }
+
+    /// Save-state payload (goal 3): the whole machine moment — CPU, MMU,
+    /// PPU and the logging skip flag — as bytes for `--save-state FILE`.
+    /// Pure encoding; the file format (magic, version, atomic write) lives
+    /// in `opengb`.
+    pub fn save_state(&self) -> Vec<u8> {
+        let mut w = crate::state::Writer(Vec::new());
+        self.cpu.write_state(&mut w);
+        self.mmu.write_state(&mut w);
+        self.ppu.write_state(&mut w);
+        w.u8(u8::from(self.skip_log));
+        w.0
+    }
+
+    /// Restore the machine from a `--save-state` payload. Any mismatch
+    /// (another game, cut-off payload, unknown tag) is one `Err` line,
+    /// never a panic and never a half-loaded game (M3): the pre-load
+    /// moment is kept as this module's own encoding and re-applied on
+    /// failure, so a refused load leaves the machine exactly as it was.
+    pub fn load_state(&mut self, bytes: &[u8]) -> Result<(), String> {
+        let backup = self.save_state();
+        match self.apply_state(bytes) {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                // The backup came from `save_state` on this same machine,
+                // so re-applying it cannot fail; a refused load restores.
+                let _ = self.apply_state(&backup);
+                Err(e)
+            }
+        }
+    }
+
+    /// The raw payload decode — may leave this `Gb` inconsistent on error;
+    /// only `load_state` calls it, around the backup/restore.
+    fn apply_state(&mut self, bytes: &[u8]) -> Result<(), String> {
+        let mut r = crate::state::Reader::new(bytes);
+        self.cpu.read_state(&mut r)?;
+        self.mmu.read_state(&mut r)?;
+        self.ppu.read_state(&mut r)?;
+        self.skip_log = r.u8()? != 0;
+        if !r.done() {
+            return Err("state file has trailing bytes".to_string());
+        }
+        Ok(())
     }
 }

@@ -12,11 +12,27 @@ use std::{env, fs, process};
 use gb_core::cartridge::Cartridge;
 use gb_core::cpu::CpuState;
 use gb_core::gb::{Gb, Observer, CYCLES_PER_FRAME};
-use opengb::{battery, term};
+use opengb::{battery, statefile, term};
 
 fn die(msg: &str) -> ! {
     eprintln!("opengb: {msg}");
     process::exit(1);
+}
+
+/// `--load-state FILE`: read and validate the file, returning the payload.
+/// The OGBS format itself (magic + version + atomic write) lives in
+/// `opengb::statefile`, shared with the terminal's live F5/F9 (M2).
+fn read_state_file(path: &str) -> Vec<u8> {
+    statefile::read(std::path::Path::new(path))
+        .unwrap_or_else(|e| die(&format!("--load-state {e}")))
+}
+
+/// `--save-state FILE`: write the state atomically — a temp file beside
+/// it, then a rename — so a crash or a full disk never destroys the
+/// previous state (GOAL "Conventions").
+fn write_state_file(path: &str, payload: &[u8]) {
+    statefile::write(std::path::Path::new(path), payload)
+        .unwrap_or_else(|e| die(&format!("cannot write {path}: {e}")));
 }
 
 /// M2 `--info` (GOAL.md): title ($0134–$0143, colour flag excluded), type by
@@ -41,7 +57,12 @@ fn print_info(cart: &Cartridge) {
 /// drawable layout (no size, or under 1×2) gets one line (exit 0 —
 /// checks/m4.sh's small-terminal gate drives the scaled path through
 /// `openloop play ... ended`).
-fn run_terminal(cart: &Cartridge, save: Option<battery::LoadedSave>) {
+fn run_terminal(
+    cart: &Cartridge,
+    save: Option<battery::LoadedSave>,
+    state: Option<Vec<u8>>,
+    state_file: Option<std::path::PathBuf>,
+) {
     match crossterm::terminal::size() {
         Ok((cols, rows)) if cols >= 1 && rows >= 2 => {
             // The size can come from a terminfo fallback with no terminal
@@ -52,7 +73,16 @@ fn run_terminal(cart: &Cartridge, save: Option<battery::LoadedSave>) {
                 .open("/dev/tty")
                 .is_ok()
             {
-                match term::run(cart, cols, rows, save) {
+                match term::run(
+                    cols,
+                    rows,
+                    term::Run {
+                        cart,
+                        save,
+                        state,
+                        state_file,
+                    },
+                ) {
                     Ok(()) => return,
                     Err(e) => die(&format!("terminal failed: {e}")),
                 }
@@ -163,10 +193,17 @@ fn print_help() -> ! {
          \x20 --input PATH       headless: apply `<frame> <0xMASK>` button
          \x20                     script lines (BTN_* mask, held until the
          \x20                     next line) before the named frame
+         \x20 --save-state PATH headless: write a save state when the run
+         \x20                     ends (atomic: a crash never destroys the
+         \x20                     previous state)
+         \x20 --load-state PATH start the game at a saved state's moment;
+         \x20                     --frames and --input count from it
          \x20 --version          print the version and exit\n\
          \n\
          keys: arrows = Control Pad, X = A, Z = B, Enter = Start,\n\
-         \x20     Backspace = Select; Esc or q quits."
+         \x20     Backspace = Select; p: pause; F5: save state, F9: load state\n\
+         \x20     (one per game, `<ROM name>.state` beside the ROM);\n\
+         \x20     Esc or q quits."
     );
     process::exit(0)
 }
@@ -186,6 +223,8 @@ fn main() {
                                 // passes no --frames). 4096 = headroom.
     let mut screenshot: Option<String> = None;
     let mut dump_state: Option<String> = None;
+    let mut save_state: Option<String> = None;
+    let mut load_state: Option<String> = None;
     let mut input_path: Option<String> = None;
     let mut rom: Option<String> = None;
     let mut i = 0;
@@ -233,6 +272,22 @@ fn main() {
                         .unwrap_or_else(|| die("--dump-state needs a path")),
                 );
             }
+            "--save-state" => {
+                i += 1;
+                save_state = Some(
+                    args.get(i)
+                        .cloned()
+                        .unwrap_or_else(|| die("--save-state needs a path")),
+                );
+            }
+            "--load-state" => {
+                i += 1;
+                load_state = Some(
+                    args.get(i)
+                        .cloned()
+                        .unwrap_or_else(|| die("--load-state needs a path")),
+                );
+            }
             "--input" => {
                 i += 1;
                 input_path = Some(
@@ -254,6 +309,9 @@ fn main() {
     if input_path.is_some() && !headless {
         die("--input needs --headless");
     }
+    if save_state.is_some() && !headless {
+        die("--save-state needs --headless");
+    }
     let rom_path = rom.unwrap_or_else(|| die("no ROM given — run `opengb --help` for usage"));
     let bytes =
         fs::read(&rom_path).unwrap_or_else(|e| die(&format!("cannot read {rom_path}: {e}")));
@@ -264,7 +322,13 @@ fn main() {
         return;
     }
     if !headless {
-        run_terminal(&cart, battery::load(&cart, std::path::Path::new(&rom_path)));
+        run_terminal(
+            &cart,
+            battery::load(&cart, std::path::Path::new(&rom_path)),
+            load_state.as_deref().map(read_state_file),
+            // Goal 3 M2: F5/F9 use `<ROM name>.state` beside the ROM.
+            Some(statefile::state_path(std::path::Path::new(&rom_path))),
+        );
         return;
     }
     let input_script: Vec<(u32, u8)> = match &input_path {
@@ -279,6 +343,16 @@ fn main() {
     let mut gb = Gb::new(&cart);
     if let Some(initial) = save.as_ref().and_then(|s| s.initial.as_ref()) {
         let _ = gb.load_cart_ram(initial); // size already checked by battery::load
+    }
+    // Goal 3: `--load-state FILE` starts the game at that moment; the
+    // state carries the cartridge RAM of that moment, so it lands after
+    // the `.sav` load and the `.sav` written at the end is the restored
+    // one (GOAL "Facts about the target"). `--frames` and `--input`
+    // counts run from the loaded moment.
+    if let Some(path) = &load_state {
+        let payload = read_state_file(path);
+        gb.load_state(&payload)
+            .unwrap_or_else(|e| die(&format!("--load-state {path}: {e}")));
     }
     if log_path.is_some() || serial {
         // M7a `--log`: Gameboy Doctor lines (LY reads $90 in log mode only);
@@ -303,6 +377,9 @@ fn main() {
         }
         gb.step(CYCLES_PER_FRAME);
     }
+    if std::env::var("OGB_DUMP").is_ok() {
+        gb.mmu_mut().dump_cgb();
+    }
     if serial {
         // GOAL.md: `--serial` prints every byte the game sends to the
         // serial port (link cable) to stdout.
@@ -319,13 +396,29 @@ fn main() {
     if let (Some(path), Some(report)) = (&dump_state, &dump_report) {
         fs::write(path, report).unwrap_or_else(|e| die(&format!("cannot write {path}: {e}")));
     }
+    // Goal 3: `--headless --save-state FILE` writes the state when the
+    // run ends (GOAL "How a person uses it").
+    if let Some(path) = &save_state {
+        write_state_file(path, &gb.save_state());
+    }
     // Pixels are copied out before the drop so the log file is flushed even
-    // if a later error path exits the process.
-    let pixels: Option<Vec<u8>> = screenshot.as_ref().map(|_| {
-        gb.frame_buffer()
+    // if a later error path exits the process. A colour game's picture is
+    // the 15-bit RGB buffer expanded per cgb-acid2's formula; a grey one
+    // keeps the shade LUT (GOAL "Conventions").
+    let color_png = gb.color_frame().is_some();
+    let pixels: Option<Vec<u8>> = screenshot.as_ref().map(|_| match gb.color_frame() {
+        Some(rgb) => rgb
+            .iter()
+            .flat_map(|&c| {
+                let (r, g, b) = gb_core::ppu::rgb8(c);
+                [r, g, b]
+            })
+            .collect(),
+        None => gb
+            .frame_buffer()
             .iter()
             .map(|&s| term::SHADES[(s & 3) as usize].0)
-            .collect()
+            .collect(),
     });
     // M5: battery saves are written when the headless run ends.
     if let Some(s) = &save {
@@ -337,7 +430,11 @@ fn main() {
         let file =
             fs::File::create(&path).unwrap_or_else(|e| die(&format!("cannot write {path}: {e}")));
         let mut enc = png::Encoder::new(file, 160, 144);
-        enc.set_color(png::ColorType::Grayscale);
+        enc.set_color(if color_png {
+            png::ColorType::Rgb
+        } else {
+            png::ColorType::Grayscale
+        });
         enc.set_depth(png::BitDepth::Eight);
         let mut w = enc
             .write_header()

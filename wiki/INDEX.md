@@ -21,3 +21,8 @@
 - [[Info Errors]] — --info missing/TooSmall/Unsupported(8), die() one-line rc=1, M9a-0 diagnosis
 - [[State of M7]] — read first for M7: what all its attempts show together (rewritten by the loop)
 - [[Renegade Rush]] — RENEGADERUSH MBC5+RAM+BATTERY 64 KiB, two-Start entry, menu draws stored score, --input move/save legs
+- [[Save States]] — goal 3, --save-state/--load-state, OGBS file format, payload fields, refusals (another game / cut-off), atomic write, battery RAM in state, split==whole exactness
+- [[CI Billing Failure]] — goal-3 branch CI red = account billing ("job was not started"), runs 7-8s no steps, g3-m1.sh suspect ruled out on fresh clone, openloop ci needs a person's billing fix
+- [[CGB Colour]] — M4a: $0143 bit 7 colour flag (cpu_instrs/libbet are $80 → boot CGB), cgb-acid2 static picture == reference.png, STOP-not-HALT (8200-cycle pause then resume), expand5 formula, state v3, terminal colour still grey; M4b: interrupt_time both speeds pass, state read-back (ROM never uses serial)
+- [[Geometrix]] — geometrix.gbc ($0143=$80, MBC5+RAM+BATTERY), boots CGB, title/play palettes match the two upper screenshots.png pictures, arrows/X/Enter work headless, title HALT loop is the game's own (pc=$007B), g3-m5
+- [[Mooneye Boot Regs]] — M4c premise false: boot_regs-cgb asserts CGB-compat boot values (A=$11,D=$00,E=$08,L=$7C) on a $0143=0 ROM whose header is identical to boot_regs-dmgABC's (asserts A=$01,C=$13,E=$D8,L=$4D); mutually exclusive, GOAL pins both sides

@@ -43,6 +43,10 @@ pub struct Cartridge {
     rom_bytes: u32,
     ram_bytes: u32,
     checksum_ok: bool,
+    /// $0143 bit 7: the game asks for the colour hardware (Pan Docs, "The
+    /// Cartridge Header": $80 = works on both, $C0 = colour only; the
+    /// hardware treats both the same, bit 7 decides).
+    color: bool,
 }
 
 fn kind_of(b: u8) -> Option<CartKind> {
@@ -119,7 +123,14 @@ impl Cartridge {
             rom_bytes,
             ram_bytes,
             checksum_ok: header_checksum_ok(bytes),
+            color: bytes[0x0143] & 0x80 != 0,
         })
+    }
+
+    /// True when the cartridge asks for the colour hardware ($0143 bit 7,
+    /// GOAL.md "Facts about the target").
+    pub fn color(&self) -> bool {
+        self.color
     }
 
     /// Cartridge bytes as loaded (for the MMU to map later).
