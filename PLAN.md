@@ -1,0 +1,45 @@
+# PLAN.md — OpenGB goal 3: save states, Game Boy Color, game list
+
+Shape: walking skeleton (`M1a`) → MVP (ACCEPTANCE **M1**) → deepen one ACCEPTANCE
+milestone at a time (M2–M9) → release prep → final `M10 [ux]` release play.
+Labels are the ACCEPTANCE.md milestone an item delivers, never plan order. A
+session works on an item until its `(check: ...)` passes; items may take several
+sessions. Each item's check tests only what that item adds — the DONE gate
+re-runs every check at the end.
+
+Rulings (recorded here):
+
+- **Local-proof ruling.** No check may require a tag, a push, a merge or a
+  published release (a person does those after this goal). GOAL.md's "Done
+  means" `v*` tag and ACCEPTANCE M9's tag wording are delivered locally: M9
+  bumps the version and leaves `release.yml` ready; a person pushes the tag.
+  The CHECKS.md entry `version-bump` pins `opengb 0.2.0`; M9 updates the
+  `version_bump` test's expected version to the new manifest version in the
+  same increment, so that old pin stays green instead of being retired.
+- **Check-script naming.** `checks/acceptance-m*.sh` and `checks/m*.sh` belong
+  to the previous goal's milestones (see CHECKS.md) and are not reused or
+  re-run by this plan. This goal's one script per ACCEPTANCE milestone is
+  `checks/g3-m1.sh` … `checks/g3-m9.sh` (goal 3; goals/ holds 01 and 02).
+- **Fix items.** `- [ ] fix: ...` items are added only for one failing or weak
+  check after a milestone closed; none are planned up front.
+- **[ux] items** are played by a fresh tester blind to the author's notes; the
+  play is the check, so they carry no `(check: ...)` command.
+
+- [ ] M1a Walking skeleton — headless `--save-state FILE` / `--load-state FILE` exist: a 300-frame run saves a state, a second run loads it and continues to a screenshot the user sees; the thin path runs cartridge → gb-core state capture/restore → battery (`.sav` at end of run) → main → PNG; term/graphics already run end-to-end from goal 2 and carry M2's F5 and M4's colour: (check: `cargo build -q -p opengb && mkdir -p /tmp/opencode/g3 && cp roms/tobu.gb /tmp/opencode/g3/tobu.gb && rm -f /tmp/opencode/g3/s.state /tmp/opencode/g3/*.sav /tmp/opencode/g3/*.png && ./target/debug/opengb --headless --frames 300 --save-state /tmp/opencode/g3/s.state /tmp/opencode/g3/tobu.gb && ./target/debug/opengb --headless --frames 300 --load-state /tmp/opencode/g3/s.state --screenshot /tmp/opencode/g3/split.png /tmp/opencode/g3/tobu.gb && test -s /tmp/opencode/g3/s.state && test -s /tmp/opencode/g3/split.png`)
+- [ ] [devops] CI + release pipeline near the start: `ci.yml` builds the workspace from a fresh clone and runs `verify.sh`; `release.yml` builds the `opengb` release binary and publishes it to GitHub Releases on a `v*` tag (a person pushes the tag — local-proof ruling); the version is single-sourced from the root `Cargo.toml`: (check: `python3 -c "import yaml;[yaml.safe_load(open(f)) for f in ('.github/workflows/ci.yml','.github/workflows/release.yml')]" && rm -rf /tmp/opencode/g3-clone && git clone -q . /tmp/opencode/g3-clone && cd /tmp/opencode/g3-clone && cargo build --release -q -p opengb && V=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2) && ./target/release/opengb --version | grep -q "$V"`)
+- [ ] Check harness — one small script per ACCEPTANCE milestone, `checks/g3-m1.sh` … `checks/g3-m9.sh`, each encoding that milestone's whole acceptance and exiting 1 fast while its feature is absent (red first; nothing here tests PLAN.md or the loop's own files): (check: `for n in 1 2 3 4 5 6 7 8 9; do test -x "checks/g3-m$n.sh" && ! "./checks/g3-m$n.sh" || exit 1; done; echo harness-red-ok`)
+- [ ] M1 Headless state is exact (MVP) — tobu, libbet and RenegadeRush each: a 300-frame `--save-state` run continued in a new process by `--load-state --frames 300` ends with the same `--screenshot`, the same `--dump-state` report and the same `--log` lines for frames 300–600 as one 600-frame run: (check: `./checks/g3-m1.sh`)
+- [ ] M2 F5/F9 work live — in a game `F5` writes `<ROM name>.state` next to the ROM and the status line says `STATE SAVED` ~2 s; `F9` returns to that exact moment (`STATE LOADED`, `NO STATE` when there is none); quit, relaunch, `F9` still returns to the spot; `--help` and the status line list `F5`, `F9` and `p`: (check: `./checks/g3-m2.sh`)
+- [ ] [ux] Save-state play — a fresh tester, blind to the author's notes, plays Tobu Tobu Girl in the terminal, presses `F5` mid-level, plays on, quits, relaunches and presses `F9`: back at that exact moment, status line confirming; the tester reports whether the save-state experience is what a person expects from this kind of product (no check: the play is the check)
+- [ ] M3 Bad states are refused — a state of another game, a cut-off file, changed bytes and a foreign format version each give one line saying what is wrong; in-game the game simply goes on, with `--load-state` exit code 1; never a panic, never a half-loaded game: (check: `./checks/g3-m3.sh`)
+- [ ] M4 Colour games play in colour — headless `cgb-acid2.gbc` screenshot is pixel-identical in colour to its reference.png; Blargg `interrupt_time` (normal and double speed) and Mooneye `misc/boot_regs-cgb` pass; dmg-acid2 and all earlier test ROMs still pass; `--screenshot` is a colour PNG for a colour game: (check: `./checks/g3-m4.sh`)
+- [ ] M5 Geometrix plays in colour — starts, its title and play screens have the colours of the two upper pictures of its `screenshots.png`, arrows move the cursor / `X` swaps / `Enter` pauses, and a headless run renders without error with PC advancing in the dump: (check: `./checks/g3-m5.sh`)
+- [ ] [ux] Colour play — a fresh tester, blind to the author's notes, plays Geometrix in the terminal in colour and reports whether a colour Game Boy game looks and plays the way a person expects from this kind of product (no check: the play is the check)
+- [ ] M6 µCity starts and saves — starts (A=$11 at power-on), picture matches its screenshot1.png, Select opens the build menu, builds a road and a power plant, saves the city in the game, quits, relaunches and loads it back; the `.sav` written on quit matches the saved city: (check: `./checks/g3-m6.sh`)
+- [ ] [ux] µCity play — a fresh tester, blind to the author's notes, starts a city in µCity, builds a road and a power plant from the build menu, saves the city in the game, quits, starts again and loads it, and reports whether the experience is what a person expects (no check: the play is the check)
+- [ ] M7 States work in colour — M1's split/whole equality (same screenshot, same `--dump-state`, same `--log` lines for the second half) holds for ucity.gbc and geometrix.gbc: (check: `./checks/g3-m7.sh`)
+- [ ] M8 Folder game list — `opengb` alone lists the folder's `.gb`/`.gbc` files with file name and cartridge title, sorted; Up/Down choose, `Enter` starts, `Esc`/`q` quit; no games in the folder or not run in a terminal: one line saying so and exit code 1: (check: `./checks/g3-m8.sh`)
+- [ ] [ux] Game-list play — a fresh tester, blind to the author's notes, runs `opengb` in a folder of several games, starts one from the list without typing its name, plays it and quits, and reports whether the list is what a person expects (no check: the play is the check)
+- [ ] M9 Ship the goal locally — minor version bump (root `Cargo.toml` → `0.3.0`, `--version` prints it), `ci.yml` runs the headless outcome legs (g3-m1/m3/m4/m7) with the ROMs downloaded from their REFERENCES.md URLs, `release.yml` publishes `opengb` on a `v*` tag (a person pushes the tag — local-proof ruling), CHANGELOG has a `## 0.3.0` section listing save states, Game Boy Color and the game list; the `version_bump` test's pin moves to `0.3.0` in the same increment so the old CHECKS entry stays green: (check: `cargo build --release -q -p opengb && ./target/release/opengb --version | grep -q '0\.3\.0' && grep -q '^## 0\.3\.0' CHANGELOG.md && grep -q 'g3-m' .github/workflows/ci.yml && python3 -c "import yaml;[yaml.safe_load(open(f)) for f in ('.github/workflows/ci.yml','.github/workflows/release.yml')]"`)
+- [ ] [devops] Release prep: README covers every user-facing feature of GOAL.md, CHANGELOG.md has this goal's section for a version newer than the last release, ARCHITECTURE.md and TRY-IT.md match the code (check: `grep -q "## $(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)" CHANGELOG.md`)
+- [ ] M10 [ux] Release play: a fresh tester, blind to the author's notes, installs the product the way the README says and uses it like a first-time person (for a game: plays it), and judges whether it is what such a person expects (no check: the play is the check)
