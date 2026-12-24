@@ -69,6 +69,49 @@ def main():
     # Every decoded field is tagged and the payload consumed exactly.
     check("no trailing bytes", "trailing" not in out.lower())
 
+    # Ground truth from gb-core/src/cpu.rs (not from this tool's own output):
+    # write_state emits a,f,b,c,d,e,h,l and f = z<<7|n<<6|h<<5|c<<4
+    # (cpu.rs:414), so the decoded cpu.f low nibble must be 0 on a real
+    # state, and the register labels must appear in that exact order.
+    import re as _re
+    labels = _re.findall(r"^cpu\.([a-z]+) = ", out, _re.M)
+    check("cpu register order afbcdehl",
+          labels[:8] == ["a", "f", "b", "c", "d", "e", "h", "l"], str(labels[:8]))
+    fm = _re.search(r"^cpu\.f = -?\d+ \(0x([0-9A-F]{2})\)$", out, _re.M)
+    check("cpu.f low nibble 0", fm is not None and int(fm.group(1), 16) & 0xF == 0,
+          fm.group(0) if fm else "no cpu.f line")
+
+    # Crafted payload: take a real state and patch its CPU block (sizes per
+    # gb-core write_state). Distinctive register values and a WriteInc
+    # pending block: cpu.rs:193-197 writes kind 7 as addr, value, delta —
+    # value BEFORE delta.
+    sys.path.insert(0, os.path.dirname(TOOL))
+    import stateinfo
+    import struct as _st
+
+    payload = bytearray(open(s1, "rb").read()[14:])
+    payload[0:8] = bytes([0x11, 0x20, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88])
+    # CPU block: regs(8) sp(2) pc(2) ime/halted/ei_delay(3) = 15, tag at 15.
+    assert payload[15] == 0, "expected no pending in the fresh state"
+    block = (bytes([1]) + _st.pack("<I", 0x12345678)  # pending some, at
+             + bytes([7]) + _st.pack("<H", 0x4321)     # kind WriteInc, addr
+             + bytes([5, 0xFD]))                       # value 5, delta -3 (i8)
+    payload[15:15 + 13] = block + bytes(12)  # pad: was 1 byte (tag 0)
+    fields = stateinfo.decode(bytes(payload))
+    fmap = {}
+    for n, v in fields:
+        fmap.setdefault(n, v)
+    check("crafted cpu.f value", fmap.get("cpu.f") == "32 (0x20)", fmap.get("cpu.f"))
+    names = [n for n, _ in fields]
+    wi = [i for i, n in enumerate(names) if n == "cpu.pending.value"]
+    wd = [i for i, n in enumerate(names) if n == "cpu.pending.delta"]
+    check("WriteInc value before delta",
+          len(wi) == 1 and len(wd) == 1 and wi[0] + 1 == wd[0],
+          str(names[wi[0] - 1:wd[-1] + 1]) if wi and wd else "missing")
+    check("WriteInc values", fmap.get("cpu.pending.value") == "5 (0x05)"
+          and fmap.get("cpu.pending.delta") == "-3")
+    check("crafted no trailing", "<trailing>" not in names)
+
     # Two files, different frame counts: first differing field printed.
     r = sh(sys.executable, TOOL, s1, s2)
     check("rc 0 compare", r.returncode == 0)

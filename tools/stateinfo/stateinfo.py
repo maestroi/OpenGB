@@ -80,7 +80,7 @@ def decode(payload: bytes):
         out.append((name, f"0x{v:08X}"))
 
     # --- CPU (gb-core/src/cpu.rs write_state) ---
-    for reg in "abcdefhl":
+    for reg in "afbcdehl":
         u8(f"cpu.{reg}")
     u16("cpu.sp")
     u16("cpu.pc")
@@ -95,6 +95,10 @@ def decode(payload: bytes):
         addr = {0: "ReadA", 1: "ReadAInc", 2: "ReadR", 3: "Alu", 4: "Bit",
                 5: "ModifyRead", 6: "Write", 7: "WriteInc", 8: "ModifyWrite"}[kind]
         u16("cpu.pending.addr")
+        # WriteInc (kind 7) writes value before delta (cpu.rs:193-197);
+        # ReadAInc (kind 1) has delta only.
+        if kind == 7:
+            u8("cpu.pending.value")
         if kind in (1, 7):
             u8("cpu.pending.delta", signed=True)
         if kind == 2:
@@ -104,7 +108,7 @@ def decode(payload: bytes):
         if kind == 5:
             u32("cpu.pending.write_at")
             u8("cpu.pending.cb")
-        if kind in (6, 7, 8):
+        if kind in (6, 8):
             u8("cpu.pending.value")
     else:
         out.append(("cpu.pending", "none"))
