@@ -265,4 +265,34 @@ impl Gb {
     pub fn frame_buffer(&self) -> &[u8] {
         self.ppu.frame()
     }
+
+    /// Save-state payload (goal 3): the whole machine moment — CPU, MMU,
+    /// PPU and the logging skip flag — as bytes for `--save-state FILE`.
+    /// Pure encoding; the file format (magic, version, atomic write) lives
+    /// in `opengb`.
+    pub fn save_state(&self) -> Vec<u8> {
+        let mut w = crate::state::Writer(Vec::new());
+        self.cpu.write_state(&mut w);
+        self.mmu.write_state(&mut w);
+        self.ppu.write_state(&mut w);
+        w.u8(u8::from(self.skip_log));
+        w.0
+    }
+
+    /// Restore the machine from a `--save-state` payload. Any mismatch
+    /// (another game, cut-off file, unknown tag) is one `Err` line, never
+    /// a panic and never a half-loaded game (M3): the CPU is restored
+    /// first, so a failure leaves this `Gb` inconsistent and the caller
+    /// must not run it.
+    pub fn load_state(&mut self, bytes: &[u8]) -> Result<(), String> {
+        let mut r = crate::state::Reader::new(bytes);
+        self.cpu.read_state(&mut r)?;
+        self.mmu.read_state(&mut r)?;
+        self.ppu.read_state(&mut r)?;
+        self.skip_log = r.u8()? != 0;
+        if !r.done() {
+            return Err("state file has trailing bytes".to_string());
+        }
+        Ok(())
+    }
 }

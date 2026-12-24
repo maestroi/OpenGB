@@ -117,6 +117,32 @@ impl Ppu {
         &self.frame
     }
 
+    /// Save-state payload (goal 3): the line renderer's whole moment —
+    /// cycle position, LY, both pixel buffers and the window/mode
+    /// bookkeeping — so a loaded state resumes mid-frame exactly.
+    pub fn write_state(&self, w: &mut crate::state::Writer) {
+        w.u32(self.line_cycles);
+        w.u8(self.ly);
+        w.bytes(&self.frame);
+        w.bytes(&self.colors);
+        w.u8(self.window_line);
+        w.bool(self.wy_latched);
+        w.u8(self.mode);
+    }
+
+    /// Restore from a `state::Reader`; a cut-off file is refused, never a
+    /// panic (M3).
+    pub fn read_state(&mut self, r: &mut crate::state::Reader) -> Result<(), String> {
+        self.line_cycles = r.u32()?;
+        self.ly = r.u8()?;
+        self.frame.copy_from_slice(r.bytes(160 * 144)?);
+        self.colors.copy_from_slice(r.bytes(160 * 144)?);
+        self.window_line = r.u8()?;
+        self.wy_latched = r.bool()?;
+        self.mode = r.u8()?;
+        Ok(())
+    }
+
     /// Line boundary: render the line that just ended (its CPU phase is
     /// over, so per-line register writes have landed), then advance LY and
     /// set up STAT/LYC bookkeeping and interrupts for the new line.

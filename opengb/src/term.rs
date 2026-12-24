@@ -365,6 +365,7 @@ pub fn run(
     cols: u16,
     rows: u16,
     save: Option<battery::LoadedSave>,
+    state: Option<Vec<u8>>,
 ) -> io::Result<()> {
     terminal::enable_raw_mode()?;
     let mut out = io::stdout();
@@ -377,11 +378,11 @@ pub fn run(
     // other terminal keeps the half-block path below, untouched.
     match graphics::detect() {
         Some(graphics::Backend::Kitty(w, h)) => {
-            play_kitty(cart, &mut out, (w, h), cols, rows, save)
+            play_kitty(cart, &mut out, (w, h), cols, rows, save, state)
         }
-        Some(graphics::Backend::Sixel) => play_sixel(cart, &mut out, cols, rows, save),
-        Some(graphics::Backend::ITerm) => play_iterm(cart, &mut out, save),
-        None => play(cart, &mut out, cols, rows, save),
+        Some(graphics::Backend::Sixel) => play_sixel(cart, &mut out, cols, rows, save, state),
+        Some(graphics::Backend::ITerm) => play_iterm(cart, &mut out, save, state),
+        None => play(cart, &mut out, cols, rows, save, state),
     }
 }
 
@@ -405,10 +406,19 @@ fn play_loop(
     cart: &Cartridge,
     draw: impl FnMut(&[u8], bool) -> io::Result<bool>,
     save: Option<battery::LoadedSave>,
+    state: Option<Vec<u8>>,
 ) -> io::Result<()> {
     let mut gb = Gb::new(cart);
     if let Some(initial) = save.as_ref().and_then(|s| s.initial.as_ref()) {
         let _ = gb.load_cart_ram(initial); // size already checked by battery::load
+    }
+    // Goal 3: `--load-state FILE` starts the game at that moment in the
+    // terminal too (GOAL "How a person uses it"); the state carries the
+    // cartridge RAM of that moment, so the `.sav` written on quit is the
+    // restored one.
+    if let Some(payload) = &state {
+        gb.load_state(payload)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     }
     let result = play_loop_inner(&mut gb, draw);
     if let Some(s) = &save {
@@ -526,6 +536,7 @@ fn play(
     cols: u16,
     rows: u16,
     save: Option<battery::LoadedSave>,
+    state: Option<Vec<u8>>,
 ) -> io::Result<()> {
     let title = cart.title().to_string();
     let mut cols = cols;
@@ -551,6 +562,7 @@ fn play(
             }
         },
         save,
+        state,
     )
 }
 
@@ -571,6 +583,7 @@ fn play_kitty(
     cols: u16,
     rows: u16,
     save: Option<battery::LoadedSave>,
+    state: Option<Vec<u8>>,
 ) -> io::Result<()> {
     let scale = ((win.0 / 160).min(win.1 / 144)).max(1) as usize;
     let title = cart.title().to_string();
@@ -592,6 +605,7 @@ fn play_kitty(
             Ok(true)
         },
         save,
+        state,
     )
 }
 
@@ -604,6 +618,7 @@ fn play_sixel(
     cols: u16,
     rows: u16,
     save: Option<battery::LoadedSave>,
+    state: Option<Vec<u8>>,
 ) -> io::Result<()> {
     let scale = graphics::window_pixels()
         .map(|(w, h)| ((w / 160).min(h / 144)).max(1) as usize)
@@ -621,6 +636,7 @@ fn play_sixel(
             Ok(true)
         },
         save,
+        state,
     )
 }
 
@@ -630,6 +646,7 @@ fn play_iterm(
     cart: &Cartridge,
     out: &mut Stdout,
     save: Option<battery::LoadedSave>,
+    state: Option<Vec<u8>>,
 ) -> io::Result<()> {
     play_loop(
         cart,
@@ -640,6 +657,7 @@ fn play_iterm(
             Ok(true)
         },
         save,
+        state,
     )
 }
 

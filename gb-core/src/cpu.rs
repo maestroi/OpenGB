@@ -124,6 +124,151 @@ impl CpuState {
         }
     }
 
+    /// Save-state payload (goal 3): registers, IME/halt/EI-delay and the
+    /// deferred timer access, little-endian, in `state::Writer` order.
+    pub fn write_state(&self, w: &mut crate::state::Writer) {
+        w.u8(self.a);
+        w.u8(self.f);
+        w.u8(self.b);
+        w.u8(self.c);
+        w.u8(self.d);
+        w.u8(self.e);
+        w.u8(self.h);
+        w.u8(self.l);
+        w.u16(self.sp);
+        w.u16(self.pc);
+        w.bool(self.ime);
+        w.bool(self.halted);
+        w.u8(self.ei_delay);
+        match self.pending {
+            None => w.u8(0),
+            Some(p) => {
+                w.u8(1);
+                w.u32(p.at);
+                match p.kind {
+                    PendingKind::ReadA { addr } => {
+                        w.u8(0);
+                        w.u16(addr);
+                    }
+                    PendingKind::ReadAInc { addr, delta } => {
+                        w.u8(1);
+                        w.u16(addr);
+                        w.i8(delta);
+                    }
+                    PendingKind::ReadR { addr, r } => {
+                        w.u8(2);
+                        w.u16(addr);
+                        w.u8(r);
+                    }
+                    PendingKind::Alu { addr, op } => {
+                        w.u8(3);
+                        w.u16(addr);
+                        w.u8(op);
+                    }
+                    PendingKind::Bit { addr, op } => {
+                        w.u8(4);
+                        w.u16(addr);
+                        w.u8(op);
+                    }
+                    PendingKind::ModifyRead {
+                        addr,
+                        op,
+                        write_at,
+                        cb,
+                    } => {
+                        w.u8(5);
+                        w.u16(addr);
+                        w.u8(op);
+                        w.u32(write_at);
+                        w.bool(cb);
+                    }
+                    PendingKind::Write { addr, value } => {
+                        w.u8(6);
+                        w.u16(addr);
+                        w.u8(value);
+                    }
+                    PendingKind::WriteInc { addr, value, delta } => {
+                        w.u8(7);
+                        w.u16(addr);
+                        w.u8(value);
+                        w.i8(delta);
+                    }
+                    PendingKind::ModifyWrite { addr, value } => {
+                        w.u8(8);
+                        w.u16(addr);
+                        w.u8(value);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Restore from a `state::Reader`; a cut-off or unknown payload is an
+    /// error, never a panic (M3 refuses bad states with one line).
+    pub fn read_state(&mut self, r: &mut crate::state::Reader) -> Result<(), String> {
+        self.a = r.u8()?;
+        self.f = r.u8()?;
+        self.b = r.u8()?;
+        self.c = r.u8()?;
+        self.d = r.u8()?;
+        self.e = r.u8()?;
+        self.h = r.u8()?;
+        self.l = r.u8()?;
+        self.sp = r.u16()?;
+        self.pc = r.u16()?;
+        self.ime = r.bool()?;
+        self.halted = r.bool()?;
+        self.ei_delay = r.u8()?;
+        self.pending = match r.u8()? {
+            0 => None,
+            1 => {
+                let at = r.u32()?;
+                let kind = match r.u8()? {
+                    0 => PendingKind::ReadA { addr: r.u16()? },
+                    1 => PendingKind::ReadAInc {
+                        addr: r.u16()?,
+                        delta: r.i8()?,
+                    },
+                    2 => PendingKind::ReadR {
+                        addr: r.u16()?,
+                        r: r.u8()?,
+                    },
+                    3 => PendingKind::Alu {
+                        addr: r.u16()?,
+                        op: r.u8()?,
+                    },
+                    4 => PendingKind::Bit {
+                        addr: r.u16()?,
+                        op: r.u8()?,
+                    },
+                    5 => PendingKind::ModifyRead {
+                        addr: r.u16()?,
+                        op: r.u8()?,
+                        write_at: r.u32()?,
+                        cb: r.bool()?,
+                    },
+                    6 => PendingKind::Write {
+                        addr: r.u16()?,
+                        value: r.u8()?,
+                    },
+                    7 => PendingKind::WriteInc {
+                        addr: r.u16()?,
+                        value: r.u8()?,
+                        delta: r.i8()?,
+                    },
+                    8 => PendingKind::ModifyWrite {
+                        addr: r.u16()?,
+                        value: r.u8()?,
+                    },
+                    n => return Err(format!("state: unknown pending access {n}")),
+                };
+                Some(PendingAccess { at, kind })
+            }
+            n => return Err(format!("state: unknown pending flag {n}")),
+        };
+        Ok(())
+    }
+
     /// Take a deferred access, if the last instruction set one (gb.rs
     /// ticks to its `at` cycle, then completes it).
     pub fn take_pending(&mut self) -> Option<PendingAccess> {

@@ -1,0 +1,32 @@
+# Save States
+
+Goal 3 headless save states (`--save-state FILE` / `--load-state FILE`).
+
+- **File format (verified, our build)**: `OGBS` magic + u16 LE format
+  version (currently 1) + payload = `Gb::save_state()` bytes, written
+  atomically (temp file + rename) so a crash never destroys the previous
+  state (GOAL "Conventions").
+- **Payload (verified)**: CPU registers + IME/halted/ei_delay + deferred
+  timer access, then MMU (VRAM/WRAM/HRAM/IO/OAM, IE, sys counter,
+  timer_prev/reload_in, buttons, serial state, mapper registers, cart
+  RAM, DMA progress, ppu_mode), then PPU (line_cycles, ly, frame,
+  colors, window_line, wy_latched, mode), then the log skip flag. ROM,
+  mapper kind and log_mode come from the cartridge/CLI, not the file.
+- **Refusals (verified, our build)**: cartridge-title mismatch →
+  `state is from another game` (rc 1); cut-off file → `state file is
+  cut off`; trailing bytes/unknown tags → one line. Never a panic.
+- **Battery (verified)**: the state carries the cartridge RAM of that
+  moment and restores after the `.sav` load, so the `.sav` written at
+  end of run is the restored one (GOAL "Facts about the target").
+- **Exactness (verified, our build)**: split 300+load+300 run ends
+  byte-identical (PNG, `--dump-state`, `.sav`) to one 600-frame run;
+  load-then-save@600 == whole-save@600 byte-for-byte
+  (`opengb/tests/save_state.rs`, CHECKS `save-state`).
+- **Caution**: tobu's logo is static and the CPU halts between
+  interrupts, so PNG/dump-state alone cannot distinguish frame counts
+  near boot (300+100 shows `identical` to 600); state-file bytes can.
+- Frame/input numbering counts from the loaded moment (GOAL);
+  `--load-state` works in terminal mode too (term::run → play_loop).
+- M2 adds live `F5`/`F9` on top of this payload; M3 owns the refusal
+  UX; the format version is the hook for "another version's states"
+  refusals.

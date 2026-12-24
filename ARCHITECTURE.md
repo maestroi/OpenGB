@@ -48,7 +48,13 @@ crates, `gb-core` does no I/O):
   dmg-acid2 rewrites LCDC/WX/SCX per line through LYC interrupts, so a
   line must be drawn with the state its own CPU phase left behind;
   `cycles_until_mode_change` / `sync_mode` expose mode 2/3 boundaries
-  (80/252 cycles) and the current STAT mode to the MMU.
+  (80/252 cycles) and the current STAT mode to the MMU. `state.rs`: the
+  save-state payload (goal 3) — little-endian `Writer`/`Reader` byte
+  helpers plus `write_state`/`read_state` on `CpuState`, `Mmu` and `Ppu`
+  (every field that decides what happens next: registers, memories, IO,
+  timer counter state, serial, mapper registers and cartridge RAM, DMA
+  and PPU progress); a state of another game (cartridge title), a
+  cut-off file or an unknown tag is one `Err` line, never a panic.
   `gb.rs`: the console — interleaves PPU and CPU **per CPU step**
   (exec → timer tick, with deferred accesses completed at their
   M-cycle → PPU advance by the same cycles, so CPU/PPU stay
@@ -68,9 +74,12 @@ crates, `gb-core` does no I/O):
   save target beside the ROM (`<ROM>.sav`, `+BATTERY` types only,
   header-$0149 size; missing = fresh, wrong-size = one stderr warning
   + fresh) and `save()` writes the raw `Gb::cart_ram()` image byte
-  for byte. `main.rs`: flags (--info/--headless/--serial/--log/--frames/--screenshot/--input/--dump-state/--help/--version),
+  for byte. `main.rs`: flags (--info/--headless/--serial/--log/--frames/--screenshot/--input/--dump-state/--save-state/--load-state/--help/--version),
   run loop, PNG write, battery load at start and save at end of
-  `--headless`. `term.rs`: integer-scale layout (the picture draws at
+  `--headless`; the state file is `OGBS` magic + format version +
+  `Gb::save_state` payload, written atomically (temp + rename), and
+  `--load-state` restores headless and terminal alike.
+  `term.rs`: integer-scale layout (the picture draws at
   the largest whole-number scale in `s ∈ {1,2,4,8}`, each dividing 160
   and 72 evenly so every block is the same size — centred, 1:1 at
   ≥160×73; windows under 20×10 keep the clamped fractional fit),
@@ -123,6 +132,8 @@ impl Gb {
     pub fn cart_ram(&self) -> &[u8];  // raw RAM image for the .sav file
     pub fn take_serial(&mut self) -> Vec<u8>;
     pub fn debug_state(&self) -> crate::mmu::DebugState;  // pc/halted/ime, LCDC/LY/STAT, VRAM/OAM non-zero counts, rom_bank/rom_bank_hi/mode1; render() is key=value lines
+    pub fn save_state(&self) -> Vec<u8>;  // goal 3: the whole machine moment as payload bytes
+    pub fn load_state(&mut self, bytes: &[u8]) -> Result<(), String>;  // one-line Err on another game / cut-off / unknown tag
     pub fn frame_buffer(&self) -> &[u8];  // 160*144, values 0–3
 }
 ```

@@ -175,6 +175,95 @@ impl Mmu {
         true
     }
 
+    /// Save-state payload (goal 3): every machine field that decides what
+    /// happens next — memories, IO, IE, timer counter state, serial, the
+    /// mapper registers and cartridge RAM, DMA progress — plus the cartridge
+    /// title (a state of another game is refused on read, M3). The ROM
+    /// itself, `kind` and `log_mode` come from the cartridge/CLI, not here.
+    pub fn write_state(&self, w: &mut crate::state::Writer) {
+        w.bytes(&self.vram);
+        w.bytes(&self.wram);
+        w.bytes(&self.hram);
+        w.bytes(&self.io);
+        w.bytes(&self.oam);
+        w.u8(self.ie);
+        w.u16(self.sys);
+        w.bool(self.timer_prev);
+        w.u32(self.reload_in);
+        w.u8(self.buttons);
+        w.vec(&self.serial_out);
+        match self.serial {
+            None => w.u8(0),
+            Some((cycles_left, sb)) => {
+                w.u8(1);
+                w.u32(cycles_left);
+                w.u8(sb);
+            }
+        }
+        w.vec(&self.serial_queue);
+        w.bytes(&self.rom[0x134..0x143]); // cartridge title
+        w.u16(self.rom_bank);
+        w.u8(self.rom_bank_hi);
+        w.u8(self.ram_bank);
+        w.bool(self.mode1);
+        w.bool(self.ram_on);
+        w.bytes(&self.rtc);
+        w.bytes(&self.rtc_latched);
+        w.bool(self.latch_armed);
+        w.vec(&self.ram);
+        w.u8(self.ppu_mode);
+        w.bool(self.dma_active);
+        w.u16(self.dma_src);
+        w.u8(self.dma_idx);
+        w.u32(self.dma_phase);
+    }
+
+    /// Restore from a `state::Reader`. A state of another game (title
+    /// mismatch) or a cartridge-RAM size this cartridge does not have is
+    /// refused with one line; a cut-off file never panics (M3).
+    pub fn read_state(&mut self, r: &mut crate::state::Reader) -> Result<(), String> {
+        self.vram.copy_from_slice(r.bytes(0x2000)?);
+        self.wram.copy_from_slice(r.bytes(0x2000)?);
+        self.hram.copy_from_slice(r.bytes(0x7F)?);
+        self.io.copy_from_slice(r.bytes(0x80)?);
+        self.oam.copy_from_slice(r.bytes(0xA0)?);
+        self.ie = r.u8()?;
+        self.sys = r.u16()?;
+        self.timer_prev = r.bool()?;
+        self.reload_in = r.u32()?;
+        self.buttons = r.u8()?;
+        self.serial_out = r.vec()?;
+        self.serial = match r.u8()? {
+            0 => None,
+            1 => Some((r.u32()?, r.u8()?)),
+            n => return Err(format!("state: unknown serial flag {n}")),
+        };
+        self.serial_queue = r.vec()?;
+        let title = r.bytes(0x0F)?;
+        if title != &self.rom[0x134..0x143] {
+            return Err("state is from another game".to_string());
+        }
+        self.rom_bank = r.u16()?;
+        self.rom_bank_hi = r.u8()?;
+        self.ram_bank = r.u8()?;
+        self.mode1 = r.bool()?;
+        self.ram_on = r.bool()?;
+        self.rtc.copy_from_slice(r.bytes(5)?);
+        self.rtc_latched.copy_from_slice(r.bytes(5)?);
+        self.latch_armed = r.bool()?;
+        let ram = r.vec()?;
+        if ram.len() != self.ram.len() {
+            return Err("state's cartridge RAM size does not match this cartridge".to_string());
+        }
+        self.ram = ram;
+        self.ppu_mode = r.u8()?;
+        self.dma_active = r.bool()?;
+        self.dma_src = r.u16()?;
+        self.dma_idx = r.u8()?;
+        self.dma_phase = r.u32()?;
+        Ok(())
+    }
+
     /// M7a log mode (GOAL "Gameboy Doctor"): "Its logs assume LY ($FF44)
     /// always reads $90: in `--log` mode only, LY reads $90." The real LY
     /// keeps advancing in the PPU; only reads see $90. The reference
