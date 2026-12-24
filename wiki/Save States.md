@@ -27,6 +27,14 @@ Goal 3 headless save states (`--save-state FILE` / `--load-state FILE`).
   near boot (300+100 shows `identical` to 600); state-file bytes can.
 - Frame/input numbering counts from the loaded moment (GOAL);
   `--load-state` works in terminal mode too (term::run → play_loop).
+- **M1 (verified, our build)**: the split==whole equality also holds for
+  libbet and RenegadeRush (PNG + `--dump-state` + `--log` tail) and the
+  `--log` tail equality for tobu — `./checks/g3-m1.sh` (CHECKS `g3-m1`),
+  each leg in its own directory so no `.sav` leaks between legs (a loaded
+  battery RAM changes the game: sharing a dir made RenegadeRush's save-run
+  diverge at log line 51849). Red seen on wrong input: truncated state
+  (`state file is cut off`, rc 1) and a 299-frame split (log tail fails).
+  CI runs the script (GOAL "Done means" outcome 1).
 - M2 adds live `F5`/`F9` on top of this payload; M3 owns the refusal
   UX; the format version is the hook for "another version's states"
   refusals.
