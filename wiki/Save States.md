@@ -38,3 +38,13 @@ Goal 3 headless save states (`--save-state FILE` / `--load-state FILE`).
 - M2 adds live `F5`/`F9` on top of this payload; M3 owns the refusal
   UX; the format version is the hook for "another version's states"
   refusals.
+- **M2 (verified, our build)**: live `F5`/`F9` in `term.rs` — `F5`
+  writes `statefile::state_path()` (`<ROM name>.state` beside the ROM)
+  and the status line says `STATE SAVED` ~2 s; `F9` loads it
+  (`STATE LOADED`) or says `NO STATE` when the file is missing; quit +
+  relaunch + `F9` returns to the exact moment (picture cmp-equal).
+  `--help` and the status line list `F5`, `F9` and `p` (GOAL). The OGBS
+  file I/O moved to the shared `statefile.rs` module (main + term);
+  corrupt/refused states stay silent in-game until M3.
+  `./checks/g3-m2.sh` (CHECKS `g3-m2`), red first on the old build
+  (`wait STATE SAVED` not on screen, rc 1).

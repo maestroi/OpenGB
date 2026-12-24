@@ -3,4 +3,5 @@
 
 pub mod battery;
 pub mod graphics;
+pub mod statefile;
 pub mod term;

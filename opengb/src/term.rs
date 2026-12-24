@@ -9,7 +9,10 @@
 //! A status line with the cartridge title and the keys, and the key map
 //! (arrows = Control Pad, X = A, Z = B, Enter = Start, Backspace = Select,
 //! p pauses/resumes — the status line says `PAUSED` and the picture is
-//! held; Esc or q quits). GOAL.md "How a person uses it", as rewritten by TICKETS T2.
+//! held; F5 saves the moment to `<ROM>.state` beside the ROM and F9 goes
+//! back to it — the status line says `STATE SAVED` / `STATE LOADED` /
+//! `NO STATE` for ~2 s, goal 3 M2; Esc or q quits). GOAL.md "How a person
+//! uses it", as rewritten by TICKETS T2.
 //!
 //! T3: when the terminal answers a real-pixel protocol's documented probe
 //! (graphics.rs: kitty APC G first, then sixel's DA1 level-4 answer, then
@@ -25,6 +28,7 @@
 
 use std::fmt::Write as _;
 use std::io::{self, Stdout, Write};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crossterm::cursor::{Hide, Show};
@@ -37,7 +41,7 @@ use gb_core::gb::{Gb, CYCLES_PER_FRAME};
 use gb_core::mmu::{BTN_A, BTN_B, BTN_DOWN, BTN_LEFT, BTN_RIGHT, BTN_SELECT, BTN_START, BTN_UP};
 
 pub use crate::graphics::SHADES;
-use crate::{battery, graphics};
+use crate::{battery, graphics, statefile};
 
 /// Integer-scale layout (T2 reopen): the largest picture that fits at a
 /// whole-number scale — s ∈ {1,2,4,8}, each dividing 160 and 72 evenly, so
@@ -208,6 +212,20 @@ pub fn screen_text_sized_paused(
     rows: u16,
     paused: bool,
 ) -> Option<String> {
+    screen_text_sized_with_notice(frame, title, cols, rows, paused, None)
+}
+
+/// As `screen_text_sized_paused`, but the status line also carries a
+/// transient notice (`STATE SAVED` / `STATE LOADED` / `NO STATE`, goal 3
+/// M2) — the picture rows are identical either way.
+pub fn screen_text_sized_with_notice(
+    frame: &[u8],
+    title: &str,
+    cols: u16,
+    rows: u16,
+    paused: bool,
+    notice: Option<&str>,
+) -> Option<String> {
     let l = layout(cols, rows)?;
     let scaled = scale(frame, &l);
     let pw = l.pic_cols;
@@ -266,7 +284,7 @@ pub fn screen_text_sized_paused(
     let _ = write!(s, "\x1b[38;2;0;0;0m\x1b[48;2;255;255;255m");
     // The status holds exactly `cols` visible cells: truncated to the window
     // width (it never wraps), no escapes in it, so chars() counts cells.
-    s.push_str(&status_text(title, cols, paused));
+    s.push_str(&status_text(title, cols, paused, notice));
     // A wide, short window can leave rows under the status. Paint them white
     // so the terminal's own background does not show through as a black band.
     let painted = l.pic_rows + 1;
@@ -286,25 +304,22 @@ pub fn screen_text_sized_paused(
 /// truncated to the window width (it never wraps), no escapes in it, so
 /// chars() counts cells; trailing ASCII spaces become NBSPs (pad_row).
 /// Single spaces keep the longest title (15 chars) plus `PAUSED` inside
-/// 100 columns; if a narrower window still cannot hold both, `PAUSED`
-/// leads the line so the pause state is never clipped.
-fn status_text(title: &str, cols: u16, paused: bool) -> String {
+/// 100 columns; if a narrower window cannot hold both, `PAUSED` leads the
+/// line so the pause state is never clipped. A transient notice (goal 3
+/// M2: `STATE SAVED` / `STATE LOADED` / `NO STATE`) takes `PAUSED`'s slot
+/// and the same lead-when-too-wide fallback.
+fn status_text(title: &str, cols: u16, paused: bool, notice: Option<&str>) -> String {
     let base = format!(
-        "{title} arrows: d-pad X: A Z: B Enter: Start Backspace: Select Esc/q: quit p: pause"
+        "{title} arrows: d-pad X: A Z: B Enter: Start Backspace: Select Esc/q: quit p: pause F5: save F9: load"
     );
-    let paused_fits = paused && base.chars().count() + " PAUSED".len() <= cols as usize;
-    let mut status: String = if paused && !paused_fits {
-        let mut s = String::from("PAUSED ");
-        s.push_str(&base);
-        s.chars().take(cols as usize).collect()
-    } else if paused {
-        format!("{base} PAUSED")
-            .chars()
-            .take(cols as usize)
-            .collect()
-    } else {
-        base.chars().take(cols as usize).collect()
+    let extra = notice.or(paused.then_some("PAUSED"));
+    let fits = extra.is_none_or(|e| base.chars().count() + 1 + e.len() <= cols as usize);
+    let mut status: String = match extra {
+        Some(e) if fits => format!("{base} {e}"),
+        Some(e) => format!("{e} {base}"),
+        None => base.clone(),
     };
+    status = status.chars().take(cols as usize).collect();
     pad_row(&mut status);
     for _ in status.chars().count()..cols as usize {
         status.push('\u{a0}');
@@ -319,8 +334,21 @@ pub fn screen_text(frame: &[u8], title: &str) -> String {
 
 /// As `screen_text`, with the status line saying `PAUSED` while paused.
 pub fn screen_text_paused(frame: &[u8], title: &str, paused: bool) -> String {
-    screen_text_sized_paused(frame, title, W as u16, (PICTURE_ROWS + 1) as u16, paused)
-        .expect("160x73 always has a layout")
+    screen_text_with_notice(frame, title, if paused { Some("PAUSED") } else { None })
+}
+
+/// As `screen_text`, with a transient notice in the status line (goal 3
+/// M2). `PAUSED` arrives through the same slot, so this covers both.
+pub fn screen_text_with_notice(frame: &[u8], title: &str, notice: Option<&str>) -> String {
+    screen_text_sized_with_notice(
+        frame,
+        title,
+        W as u16,
+        (PICTURE_ROWS + 1) as u16,
+        false,
+        notice,
+    )
+    .expect("160x73 always has a layout")
 }
 
 /// One cell with its fg/bg SGR, emitted on change (see screen_text_sized).
@@ -356,17 +384,21 @@ fn pad_row(row: &mut String) {
     }
 }
 
+/// What one terminal run plays: the cartridge, the loaded battery save,
+/// the optional starting state payload and the file F5/F9 use (goal 3
+/// M2). Grouped so the play loops stay under clippy's argument limit.
+pub struct Run<'a> {
+    pub cart: &'a Cartridge,
+    pub save: Option<battery::LoadedSave>,
+    pub state: Option<Vec<u8>>,
+    pub state_file: Option<PathBuf>,
+}
+
 /// Run the game in the terminal until Esc or q. The terminal is left as it
 /// was — alternate screen left, raw mode off — even on panic or error.
 /// cols×rows is the terminal window the picture scales to (T2); main.rs has
 /// already refused sizes with no drawable layout.
-pub fn run(
-    cart: &Cartridge,
-    cols: u16,
-    rows: u16,
-    save: Option<battery::LoadedSave>,
-    state: Option<Vec<u8>>,
-) -> io::Result<()> {
+pub fn run(cols: u16, rows: u16, run: Run<'_>) -> io::Result<()> {
     terminal::enable_raw_mode()?;
     let mut out = io::stdout();
     queue!(out, EnterAlternateScreen, Clear(ClearType::All), Hide)?;
@@ -377,12 +409,10 @@ pub fn run(
     // Reporting — graphics.rs), the picture goes out as real pixels; every
     // other terminal keeps the half-block path below, untouched.
     match graphics::detect() {
-        Some(graphics::Backend::Kitty(w, h)) => {
-            play_kitty(cart, &mut out, (w, h), cols, rows, save, state)
-        }
-        Some(graphics::Backend::Sixel) => play_sixel(cart, &mut out, cols, rows, save, state),
-        Some(graphics::Backend::ITerm) => play_iterm(cart, &mut out, save, state),
-        None => play(cart, &mut out, cols, rows, save, state),
+        Some(graphics::Backend::Kitty(w, h)) => play_kitty(&run, &mut out, (w, h), cols, rows),
+        Some(graphics::Backend::Sixel) => play_sixel(&run, &mut out, cols, rows),
+        Some(graphics::Backend::ITerm) => play_iterm(&run, &mut out),
+        None => play(&run, &mut out, cols, rows),
     }
 }
 
@@ -403,33 +433,36 @@ impl Drop for Restore {
 /// runs the loop, then writes the raw cartridge RAM back to the
 /// `.sav` on quit — on every exit path, including a draw error.
 fn play_loop(
-    cart: &Cartridge,
-    draw: impl FnMut(&[u8], bool) -> io::Result<bool>,
-    save: Option<battery::LoadedSave>,
-    state: Option<Vec<u8>>,
+    run: &Run<'_>,
+    draw: impl FnMut(&[u8], bool, Option<&'static str>) -> io::Result<bool>,
 ) -> io::Result<()> {
-    let mut gb = Gb::new(cart);
-    if let Some(initial) = save.as_ref().and_then(|s| s.initial.as_ref()) {
+    let mut gb = Gb::new(run.cart);
+    if let Some(initial) = run.save.as_ref().and_then(|s| s.initial.as_ref()) {
         let _ = gb.load_cart_ram(initial); // size already checked by battery::load
     }
     // Goal 3: `--load-state FILE` starts the game at that moment in the
     // terminal too (GOAL "How a person uses it"); the state carries the
     // cartridge RAM of that moment, so the `.sav` written on quit is the
     // restored one.
-    if let Some(payload) = &state {
+    if let Some(payload) = &run.state {
         gb.load_state(payload)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     }
-    let result = play_loop_inner(&mut gb, draw);
-    if let Some(s) = &save {
+    let result = play_loop_inner(&mut gb, draw, run.state_file.as_deref());
+    if let Some(s) = &run.save {
         let _ = battery::save(&s.path, gb.cart_ram());
     }
     result
 }
 
+/// How long the status line shows a `STATE SAVED` / `STATE LOADED` /
+/// `NO STATE` notice (GOAL: "for about two seconds").
+const NOTICE: Duration = Duration::from_secs(2);
+
 fn play_loop_inner(
     gb: &mut Gb,
-    mut draw: impl FnMut(&[u8], bool) -> io::Result<bool>,
+    mut draw: impl FnMut(&[u8], bool, Option<&'static str>) -> io::Result<bool>,
+    state_file: Option<&Path>,
 ) -> io::Result<()> {
     let frame_dur = Duration::from_secs_f64(CYCLES_PER_FRAME as f64 / 4_194_304.0);
     // Due immediately, so the first frame steps at once; catch_up_frames
@@ -442,6 +475,8 @@ fn play_loop_inner(
     // expiry also waits for MIN_HOLD_FRAMES samples (hold_expired).
     let mut seen = [0u32; 8];
     let mut paused = false;
+    // The live save-state notice (goal 3 M2) and when it was raised.
+    let mut notice: Option<(&'static str, Instant)> = None;
     loop {
         while event::poll(Duration::ZERO)? {
             if let Event::Key(k) = event::read()? {
@@ -456,6 +491,28 @@ fn play_loop_inner(
                         buttons = 0;
                         held = [None; 8];
                         seen = [0; 8];
+                    }
+                    // Goal 3 M2: F5 saves this moment to `<ROM>.state`
+                    // beside the ROM, F9 goes back to it (GOAL "How a
+                    // person uses it"). A refused or unwritable state is
+                    // M3's UX; the game simply goes on.
+                    KeyCode::F(5) if k.kind == KeyEventKind::Press => {
+                        if let Some(path) = state_file {
+                            if statefile::write(path, &gb.save_state()).is_ok() {
+                                notice = Some(("STATE SAVED", Instant::now()));
+                            }
+                        }
+                    }
+                    KeyCode::F(9) if k.kind == KeyEventKind::Press => {
+                        if let Some(path) = state_file {
+                            if !path.exists() {
+                                notice = Some(("NO STATE", Instant::now()));
+                            } else if let Ok(payload) = statefile::read(path) {
+                                if gb.load_state(&payload).is_ok() {
+                                    notice = Some(("STATE LOADED", Instant::now()));
+                                }
+                            }
+                        }
                     }
                     _ if paused => {}
                     KeyCode::Char('x') | KeyCode::Char('X') => {
@@ -480,7 +537,7 @@ fn play_loop_inner(
             // Hold the last frame: no CPU/PPU step, so the picture on
             // screen is exactly the one from before `p`; the draw below
             // repaints it with the PAUSED status line.
-            if !draw(gb.frame_buffer(), true)? {
+            if !draw(gb.frame_buffer(), true, notice_text(&notice))? {
                 return Ok(());
             }
             let (sleep, new_next) = schedule_next(next, Instant::now(), frame_dur);
@@ -515,7 +572,7 @@ fn play_loop_inner(
         for _ in 0..steps {
             gb.step(CYCLES_PER_FRAME);
         }
-        if !draw(gb.frame_buffer(), false)? {
+        if !draw(gb.frame_buffer(), false, notice_text(&notice))? {
             return Ok(());
         }
         // Sleep only the remainder to the next deadline, if the draw
@@ -530,40 +587,28 @@ fn play_loop_inner(
 /// until the window is mapped, and a later resize never reached a size that
 /// was captured only at startup — the picture then stayed inside that first
 /// rectangle while the rest of the window stayed black.
-fn play(
-    cart: &Cartridge,
-    out: &mut Stdout,
-    cols: u16,
-    rows: u16,
-    save: Option<battery::LoadedSave>,
-    state: Option<Vec<u8>>,
-) -> io::Result<()> {
-    let title = cart.title().to_string();
+fn play(run: &Run<'_>, out: &mut Stdout, cols: u16, rows: u16) -> io::Result<()> {
+    let title = run.cart.title().to_string();
     let mut cols = cols;
     let mut rows = rows;
-    play_loop(
-        cart,
-        |frame, paused| {
-            if let Ok((c, r)) = terminal::size() {
-                if c >= 1 && r >= 2 && (c, r) != (cols, rows) {
-                    cols = c;
-                    rows = r;
-                    queue!(out, Clear(ClearType::All))?;
-                }
+    play_loop(run, |frame, paused, notice| {
+        if let Ok((c, r)) = terminal::size() {
+            if c >= 1 && r >= 2 && (c, r) != (cols, rows) {
+                cols = c;
+                rows = r;
+                queue!(out, Clear(ClearType::All))?;
             }
-            match screen_text_sized_paused(frame, &title, cols, rows, paused) {
-                Some(text) => {
-                    out.write_all(text.as_bytes())?;
-                    out.flush()?;
-                    Ok(true)
-                }
-                // main.rs refuses sizes without a layout before the loop starts.
-                None => Ok(false),
+        }
+        match screen_text_sized_with_notice(frame, &title, cols, rows, paused, notice) {
+            Some(text) => {
+                out.write_all(text.as_bytes())?;
+                out.flush()?;
+                Ok(true)
             }
-        },
-        save,
-        state,
-    )
+            // main.rs refuses sizes without a layout before the loop starts.
+            None => Ok(false),
+        }
+    })
 }
 
 /// The graphics play loop (T3): the framebuffer as real pixels via the kitty
@@ -577,88 +622,67 @@ fn play(
 /// picture when it fits under it (cell height from CSI 16t, one row);
 /// otherwise the picture stands alone.
 fn play_kitty(
-    cart: &Cartridge,
+    run: &Run<'_>,
     out: &mut Stdout,
     win: (u32, u32),
     cols: u16,
     rows: u16,
-    save: Option<battery::LoadedSave>,
-    state: Option<Vec<u8>>,
 ) -> io::Result<()> {
     let scale = ((win.0 / 160).min(win.1 / 144)).max(1) as usize;
-    let title = cart.title().to_string();
+    let title = run.cart.title().to_string();
     let status_fits = graphics::cell_height()
         .is_some_and(|ch| (144 * scale).div_ceil(ch as usize) < rows as usize);
     let mut img = 0usize;
-    play_loop(
-        cart,
-        |frame, paused| {
-            let id = graphics::IMG_IDS[img];
-            out.write_all(&graphics::apc_delete(id))?;
-            out.write_all(b"\x1b[H")?;
-            out.write_all(&graphics::apc_frame(frame, scale, id))?;
-            if status_fits {
-                out.write_all(status_text(&title, cols, paused).as_bytes())?;
-            }
-            out.flush()?;
-            img = (img + 1) % graphics::IMG_IDS.len();
-            Ok(true)
-        },
-        save,
-        state,
-    )
+    play_loop(run, |frame, paused, notice| {
+        let id = graphics::IMG_IDS[img];
+        out.write_all(&graphics::apc_delete(id))?;
+        out.write_all(b"\x1b[H")?;
+        out.write_all(&graphics::apc_frame(frame, scale, id))?;
+        if status_fits {
+            out.write_all(status_text(&title, cols, paused, notice).as_bytes())?;
+        }
+        out.flush()?;
+        img = (img + 1) % graphics::IMG_IDS.len();
+        Ok(true)
+    })
 }
 
 /// The sixel play loop (T3): the framebuffer as a DCS sixel image per frame
 /// (graphics.rs), at native 160×144 — the picture stands alone, no status
 /// line (the image owns the grid).
-fn play_sixel(
-    cart: &Cartridge,
-    out: &mut Stdout,
-    cols: u16,
-    rows: u16,
-    save: Option<battery::LoadedSave>,
-    state: Option<Vec<u8>>,
-) -> io::Result<()> {
+fn play_sixel(run: &Run<'_>, out: &mut Stdout, cols: u16, rows: u16) -> io::Result<()> {
     let scale = graphics::window_pixels()
         .map(|(w, h)| ((w / 160).min(h / 144)).max(1) as usize)
         .unwrap_or(1);
-    let title = cart.title().to_string();
+    let title = run.cart.title().to_string();
     let _ = rows;
-    play_loop(
-        cart,
-        |frame, paused| {
-            out.write_all(b"\x1b[H")?;
-            out.write_all(&graphics::sixel_frame(frame, scale))?;
-            out.write_all(b"\r\n")?;
-            out.write_all(status_text(&title, cols, paused).as_bytes())?;
-            out.flush()?;
-            Ok(true)
-        },
-        save,
-        state,
-    )
+    play_loop(run, |frame, paused, notice| {
+        out.write_all(b"\x1b[H")?;
+        out.write_all(&graphics::sixel_frame(frame, scale))?;
+        out.write_all(b"\r\n")?;
+        out.write_all(status_text(&title, cols, paused, notice).as_bytes())?;
+        out.flush()?;
+        Ok(true)
+    })
 }
 
 /// The iTerm2 play loop (T3): the framebuffer as an OSC 1337;File= inline
 /// image per frame (graphics.rs), at native 160×144.
-fn play_iterm(
-    cart: &Cartridge,
-    out: &mut Stdout,
-    save: Option<battery::LoadedSave>,
-    state: Option<Vec<u8>>,
-) -> io::Result<()> {
-    play_loop(
-        cart,
-        |frame, _paused| {
-            out.write_all(b"\x1b[H")?;
-            out.write_all(&graphics::iterm_frame(frame))?;
-            out.flush()?;
-            Ok(true)
-        },
-        save,
-        state,
-    )
+fn play_iterm(run: &Run<'_>, out: &mut Stdout) -> io::Result<()> {
+    play_loop(run, |frame, _paused, _notice| {
+        out.write_all(b"\x1b[H")?;
+        out.write_all(&graphics::iterm_frame(frame))?;
+        out.flush()?;
+        Ok(true)
+    })
+}
+
+/// The notice still on screen (raised less than `NOTICE` ago), if any.
+fn notice_text(notice: &Option<(&'static str, Instant)>) -> Option<&'static str> {
+    notice
+        .as_ref()
+        .filter(|(_, raised)| raised.elapsed() < NOTICE)
+        .map(|&(text, _)| text)
 }
 
 /// Press or release one button (bit = BTN_*), remembering when it was held.

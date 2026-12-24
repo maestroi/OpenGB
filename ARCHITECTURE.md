@@ -79,6 +79,11 @@ crates, `gb-core` does no I/O):
   `--headless`; the state file is `OGBS` magic + format version +
   `Gb::save_state` payload, written atomically (temp + rename), and
   `--load-state` restores headless and terminal alike.
+  `statefile.rs`: that OGBS file I/O — magic, version check, atomic
+  write and `state_path()` (`<ROM name>.state` beside the ROM) — as its
+  own module shared by `main.rs` (`--save-state`/`--load-state`) and
+  `term.rs`'s live F5/F9 (goal 3 M2), because both the CLI and the
+  terminal key loop must read and write the same format.
   `term.rs`: integer-scale layout (the picture draws at
   the largest whole-number scale in `s ∈ {1,2,4,8}`, each dividing 160
   and 72 evenly so every block is the same size — centred, 1:1 at
@@ -88,7 +93,10 @@ crates, `gb-core` does no I/O):
   `Gb::step` so the framebuffer is held, game keys are ignored, and
   every draw path that shows a status line gets a `paused` flag so it
   says `PAUSED` while paused; the status line lists every key
-  including `p: pause`); the play loop installs a
+  including `p: pause`, `F5: save` and `F9: load`; F5/F9 (goal 3 M2)
+  save and restore `statefile::state_path()` live, the status line
+  confirming `STATE SAVED` / `STATE LOADED` / `NO STATE` for ~2 s); the
+  play loop installs a
   `battery::LoadedSave` at start and writes `Gb::cart_ram()` back on
   quit, and paces at 59.73 fps with `catch_up_frames` (steps every
   elapsed frame interval, draws only the latest frame — drawn frames

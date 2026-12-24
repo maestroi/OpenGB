@@ -12,46 +12,27 @@ use std::{env, fs, process};
 use gb_core::cartridge::Cartridge;
 use gb_core::cpu::CpuState;
 use gb_core::gb::{Gb, Observer, CYCLES_PER_FRAME};
-use opengb::{battery, term};
+use opengb::{battery, statefile, term};
 
 fn die(msg: &str) -> ! {
     eprintln!("opengb: {msg}");
     process::exit(1);
 }
 
-/// Goal 3 state file: magic + format version + `Gb::save_state` payload.
-/// The version lives in the file so another version's states are refused
-/// politely (GOAL "Conventions"); M3 adds the per-game refusal detail.
-const STATE_MAGIC: &[u8; 4] = b"OGBS";
-const STATE_VERSION: u16 = 1;
-
 /// `--load-state FILE`: read and validate the file, returning the payload.
+/// The OGBS format itself (magic + version + atomic write) lives in
+/// `opengb::statefile`, shared with the terminal's live F5/F9 (M2).
 fn read_state_file(path: &str) -> Vec<u8> {
-    let data =
-        fs::read(path).unwrap_or_else(|e| die(&format!("--load-state cannot read {path}: {e}")));
-    if data.len() < 6 || data[..4] != *STATE_MAGIC {
-        die(&format!("--load-state {path}: not an OpenGB state file"));
-    }
-    let version = u16::from_le_bytes([data[4], data[5]]);
-    if version != STATE_VERSION {
-        die(&format!(
-            "--load-state {path}: state format version {version}, this build writes {STATE_VERSION}"
-        ));
-    }
-    data[6..].to_vec()
+    statefile::read(std::path::Path::new(path))
+        .unwrap_or_else(|e| die(&format!("--load-state {e}")))
 }
 
 /// `--save-state FILE`: write the state atomically — a temp file beside
 /// it, then a rename — so a crash or a full disk never destroys the
 /// previous state (GOAL "Conventions").
 fn write_state_file(path: &str, payload: &[u8]) {
-    let mut data = Vec::with_capacity(payload.len() + 6);
-    data.extend_from_slice(STATE_MAGIC);
-    data.extend_from_slice(&STATE_VERSION.to_le_bytes());
-    data.extend_from_slice(payload);
-    let tmp = format!("{path}.tmp");
-    fs::write(&tmp, &data).unwrap_or_else(|e| die(&format!("cannot write {tmp}: {e}")));
-    fs::rename(&tmp, path).unwrap_or_else(|e| die(&format!("cannot write {path}: {e}")));
+    statefile::write(std::path::Path::new(path), payload)
+        .unwrap_or_else(|e| die(&format!("cannot write {path}: {e}")));
 }
 
 /// M2 `--info` (GOAL.md): title ($0134–$0143, colour flag excluded), type by
@@ -76,7 +57,12 @@ fn print_info(cart: &Cartridge) {
 /// drawable layout (no size, or under 1×2) gets one line (exit 0 —
 /// checks/m4.sh's small-terminal gate drives the scaled path through
 /// `openloop play ... ended`).
-fn run_terminal(cart: &Cartridge, save: Option<battery::LoadedSave>, state: Option<Vec<u8>>) {
+fn run_terminal(
+    cart: &Cartridge,
+    save: Option<battery::LoadedSave>,
+    state: Option<Vec<u8>>,
+    state_file: Option<std::path::PathBuf>,
+) {
     match crossterm::terminal::size() {
         Ok((cols, rows)) if cols >= 1 && rows >= 2 => {
             // The size can come from a terminfo fallback with no terminal
@@ -87,7 +73,16 @@ fn run_terminal(cart: &Cartridge, save: Option<battery::LoadedSave>, state: Opti
                 .open("/dev/tty")
                 .is_ok()
             {
-                match term::run(cart, cols, rows, save, state) {
+                match term::run(
+                    cols,
+                    rows,
+                    term::Run {
+                        cart,
+                        save,
+                        state,
+                        state_file,
+                    },
+                ) {
                     Ok(()) => return,
                     Err(e) => die(&format!("terminal failed: {e}")),
                 }
@@ -206,7 +201,9 @@ fn print_help() -> ! {
          \x20 --version          print the version and exit\n\
          \n\
          keys: arrows = Control Pad, X = A, Z = B, Enter = Start,\n\
-         \x20     Backspace = Select; Esc or q quits."
+         \x20     Backspace = Select; p: pause; F5: save state, F9: load state\n\
+         \x20     (one per game, `<ROM name>.state` beside the ROM);\n\
+         \x20     Esc or q quits."
     );
     process::exit(0)
 }
@@ -329,6 +326,8 @@ fn main() {
             &cart,
             battery::load(&cart, std::path::Path::new(&rom_path)),
             load_state.as_deref().map(read_state_file),
+            // Goal 3 M2: F5/F9 use `<ROM name>.state` beside the ROM.
+            Some(statefile::state_path(std::path::Path::new(&rom_path))),
         );
         return;
     }
