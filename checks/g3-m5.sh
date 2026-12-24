@@ -10,8 +10,8 @@
 # (ours-only = 0), at most 2 reference colours may be missing (the reference
 # was shot on hardware whose palette RAM differs slightly), and the shared
 # set must be large (a grey or wrong screen fails). Then the controls the
-# readme lists: arrows move the cursor, A (X) swaps, Start (Enter) pauses —
-# headless --input scripts must change the picture. With the game running,
+# readme lists: arrows move the cursor, A (X) swaps, B (Z) rotates, Start
+# (Enter) pauses — headless --input scripts must change the picture. With the game running,
 # --dump-state shows the PC in game code and not halted (on the title the
 # game legitimately sits in its own HALT power-save loop, so the PC leg
 # applies Start first). The earlier goals' ROM regressions stay in their own
@@ -46,14 +46,18 @@ printf '30 0x08\n45 0x00\n' > "$D/start.input"
     { echo "g3-m5: title run failed"; exit 1; }
 "$BIN" --headless --frames 300 --input "$D/start.input" --screenshot "$D/play.png" "$ROM" ||
     { echo "g3-m5: play run failed"; exit 1; }
-# Arrows move the cursor (BTN_RIGHT), X swaps (BTN_A), Enter pauses (BTN_START).
+# Arrows move the cursor (BTN_RIGHT), X swaps (BTN_A), B rotates (BTN_B),
+# Enter pauses (BTN_START).
 printf '30 0x08\n45 0x00\n100 0x10\n160 0x00\n' > "$D/right.input"
 printf '30 0x08\n45 0x00\n100 0x01\n115 0x00\n' > "$D/x.input"
+printf '30 0x08\n45 0x00\n100 0x02\n115 0x00\n' > "$D/b.input"
 printf '30 0x08\n45 0x00\n100 0x08\n400 0x00\n' > "$D/enter.input"
 "$BIN" --headless --frames 300 --input "$D/right.input" --screenshot "$D/right.png" "$ROM" ||
     { echo "g3-m5: right run failed"; exit 1; }
 "$BIN" --headless --frames 300 --input "$D/x.input" --screenshot "$D/x.png" "$ROM" ||
     { echo "g3-m5: x run failed"; exit 1; }
+"$BIN" --headless --frames 300 --input "$D/b.input" --screenshot "$D/b.png" "$ROM" ||
+    { echo "g3-m5: b run failed"; exit 1; }
 "$BIN" --headless --frames 300 --input "$D/enter.input" --screenshot "$D/enter.png" "$ROM" ||
     { echo "g3-m5: enter run failed"; exit 1; }
 # PC leg: game running (Start applied), CPU executing game code.
@@ -100,7 +104,7 @@ def diff(a, b):
     ia, ib = Image.open(f"{d}/{a}").convert("RGB"), Image.open(f"{d}/{b}").convert("RGB")
     return sum(1 for p, q in zip(ia.getdata(), ib.getdata()) if p != q)
 
-for name, lo in (("right", 50), ("x", 50), ("enter", 1000)):
+for name, lo in (("right", 50), ("x", 50), ("b", 50), ("enter", 1000)):
     n = diff(f"{name}.png", "play.png")
     print(f"{name} vs play: {n} pixels differ")
     if n < lo:
