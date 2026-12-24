@@ -39,7 +39,7 @@ Goal 3 headless save states (`--save-state FILE` / `--load-state FILE`).
   UX; the format version is the hook for "another version's states"
   refusals.
 - **M2 (verified, our build)**: live `F5`/`F9` in `term.rs` — `F5`
-  writes `statefile::state_path()` (`<ROM name>.state` beside the ROM)
+  writes `statefile::state_path()` (`<ROM name>.state` beside the ROM; **verified**: `*.state` git-ignored next to `*.sav` — `git check-ignore -q roms/tobu.state` rc 0 after the fix item, rc 1 before)
   and the status line says `STATE SAVED` ~2 s; `F9` loads it
   (`STATE LOADED`) or says `NO STATE` when the file is missing; quit +
   relaunch + `F9` returns to the exact moment (picture cmp-equal).
