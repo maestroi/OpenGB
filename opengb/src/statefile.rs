@@ -14,9 +14,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 pub const MAGIC: &[u8; 4] = b"OGBS";
-/// Bumped to 2 with the length + checksum header (M3): a version-1 file is
-/// a foreign format version, refused with the version line.
-pub const VERSION: u16 = 2;
+/// Bumped to 3 with the CGB fields (M4): VRAM/WRAM banks, CRAM, speed and
+/// the VDMA moment join the payload, and the PPU's line counter became
+/// half-cycles; a version-2 file is a foreign format version, refused with
+/// the version line (as version 1 was with the length + checksum header).
+pub const VERSION: u16 = 3;
 /// magic(4) + version(2) + payload length(4) + checksum(4).
 const HEADER: usize = 14;
 

@@ -377,6 +377,9 @@ fn main() {
         }
         gb.step(CYCLES_PER_FRAME);
     }
+    if std::env::var("OGB_DUMP").is_ok() {
+        gb.mmu_mut().dump_cgb();
+    }
     if serial {
         // GOAL.md: `--serial` prints every byte the game sends to the
         // serial port (link cable) to stdout.
@@ -399,12 +402,23 @@ fn main() {
         write_state_file(path, &gb.save_state());
     }
     // Pixels are copied out before the drop so the log file is flushed even
-    // if a later error path exits the process.
-    let pixels: Option<Vec<u8>> = screenshot.as_ref().map(|_| {
-        gb.frame_buffer()
+    // if a later error path exits the process. A colour game's picture is
+    // the 15-bit RGB buffer expanded per cgb-acid2's formula; a grey one
+    // keeps the shade LUT (GOAL "Conventions").
+    let color_png = gb.color_frame().is_some();
+    let pixels: Option<Vec<u8>> = screenshot.as_ref().map(|_| match gb.color_frame() {
+        Some(rgb) => rgb
+            .iter()
+            .flat_map(|&c| {
+                let (r, g, b) = gb_core::ppu::rgb8(c);
+                [r, g, b]
+            })
+            .collect(),
+        None => gb
+            .frame_buffer()
             .iter()
             .map(|&s| term::SHADES[(s & 3) as usize].0)
-            .collect()
+            .collect(),
     });
     // M5: battery saves are written when the headless run ends.
     if let Some(s) = &save {
@@ -416,7 +430,11 @@ fn main() {
         let file =
             fs::File::create(&path).unwrap_or_else(|e| die(&format!("cannot write {path}: {e}")));
         let mut enc = png::Encoder::new(file, 160, 144);
-        enc.set_color(png::ColorType::Grayscale);
+        enc.set_color(if color_png {
+            png::ColorType::Rgb
+        } else {
+            png::ColorType::Grayscale
+        });
         enc.set_depth(png::BitDepth::Eight);
         let mut w = enc
             .write_header()

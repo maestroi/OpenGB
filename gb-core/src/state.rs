@@ -27,6 +27,12 @@ impl Writer {
     pub fn bytes(&mut self, v: &[u8]) {
         self.0.extend_from_slice(v);
     }
+    /// Little-endian u16 slice (the CGB picture, M4).
+    pub fn bytes16(&mut self, v: &[u16]) {
+        for &x in v {
+            self.u16(x);
+        }
+    }
     /// Length-prefixed byte vector (u32 length, then the bytes).
     pub fn vec(&mut self, v: &[u8]) {
         self.u32(v.len() as u32);
@@ -74,6 +80,14 @@ impl<'a> Reader<'a> {
     }
     pub fn bytes(&mut self, n: usize) -> Result<&'a [u8], String> {
         self.take(n)
+    }
+    /// Little-endian u16 slice (the CGB picture, M4).
+    pub fn bytes16(&mut self, n: usize) -> Result<Vec<u16>, String> {
+        let mut out = Vec::with_capacity(n);
+        for _ in 0..n {
+            out.push(self.u16()?);
+        }
+        Ok(out)
     }
     pub fn vec(&mut self) -> Result<Vec<u8>, String> {
         let n = self.u32()? as usize;

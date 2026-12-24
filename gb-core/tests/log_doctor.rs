@@ -107,7 +107,10 @@ fn doctor_check(n: u32, rom: &str) {
     }
     let bytes = std::fs::read(&rom_path).expect("read rom");
     let cart = Cartridge::load(&bytes).expect("load cart");
-    let mut gb = Gb::new(&cart);
+    // gameboy-doctor's truth (and INITIAL_STATE) is the DMG post-boot state,
+    // so these DMG-era CPU ROMs run in forced DMG mode regardless of the CGB
+    // flag in their header.
+    let mut gb = Gb::new_dmg(&cart);
     gb.set_log_mode(); // LY reads $90, as in --log mode
     let shared = Rc::new(RefCell::new(Shared {
         truth: BufReader::new(File::open(&truth_log).expect("open truth log")),

@@ -729,7 +729,19 @@ impl CpuState {
                 self.set_f(self.zf(), false, fl & 0x20 != 0, fl & 0x10 != 0);
                 8
             }
-            0x10 => 4, // STOP (button wait is a no-op here)
+            0x10 => {
+                // STOP: on a colour console with the speed switch armed it
+                // toggles the CPU speed and the CPU stops for 2050
+                // M-cycles (Pan Docs $FF4D); elsewhere the button wait is
+                // a no-op here.
+                if m.cgb() {
+                    // The pause branch of `run_one` holds the CPU (no
+                    // instruction runs, DIV frozen) and execution resumes at
+                    // the next instruction when it ends — STOP is not HALT.
+                    m.stop();
+                }
+                4
+            }
             0x18 => self.jr(m, true),
             0x20 => self.jr(m, !self.zf()),
             0x28 => self.jr(m, self.zf()),
