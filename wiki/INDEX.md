@@ -22,3 +22,4 @@
 - [[State of M7]] — read first for M7: what all its attempts show together (rewritten by the loop)
 - [[Renegade Rush]] — RENEGADERUSH MBC5+RAM+BATTERY 64 KiB, two-Start entry, menu draws stored score, --input move/save legs
 - [[Save States]] — goal 3, --save-state/--load-state, OGBS file format, payload fields, refusals (another game / cut-off), atomic write, battery RAM in state, split==whole exactness
+- [[CI Billing Failure]] — goal-3 branch CI red = account billing ("job was not started"), runs 7-8s no steps, g3-m1.sh suspect ruled out on fresh clone, openloop ci needs a person's billing fix
