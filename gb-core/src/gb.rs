@@ -13,7 +13,7 @@ pub const CYCLES_PER_FRAME: u32 = 456 * 154;
 /// Observes the console from the CLI (ARCHITECTURE.md): `before_exec` is
 /// called for every executed instruction BEFORE it runs (PCMEM = the 4 bytes
 /// at PC) and `serial_byte` for every link-cable byte sent. Implemented in
-/// gb-cli; drives `--log` (M7a) and `--serial` (M5a).
+/// opengb; drives `--log` (M7a) and `--serial` (M5a).
 pub trait Observer {
     fn before_exec(&mut self, s: &CpuState, pc_mem: [u8; 4]);
     fn serial_byte(&mut self, b: u8);
@@ -24,6 +24,7 @@ pub struct Gb {
     mmu: Mmu,
     ppu: Ppu,
     observer: Option<Box<dyn Observer>>,
+    skip_log: bool, // an ISR's first instruction is not logged
 }
 
 impl Gb {
@@ -46,6 +47,7 @@ impl Gb {
             mmu: Mmu::new(cart),
             ppu: Ppu::new(),
             observer: None,
+            skip_log: false,
         }
     }
 
@@ -74,34 +76,47 @@ impl Gb {
         &mut self.mmu
     }
 
+    /// Load a saved cartridge-RAM image (M5): true on an exact
+    /// header-$0149 size match, false (RAM untouched) otherwise.
+    pub fn load_cart_ram(&mut self, data: &[u8]) -> bool {
+        self.mmu.set_cart_ram(data)
+    }
+
+    /// The raw cartridge-RAM image to write to a `.sav` file (M5).
+    pub fn cart_ram(&self) -> &[u8] {
+        self.mmu.cart_ram()
+    }
+
     /// Link-cable bytes the game sent since the last call (M5 serial out).
     pub fn take_serial(&mut self) -> Vec<u8> {
         self.mmu.take_serial()
     }
 
-    /// Consume `cycles`: hardware runs (PPU/LY), CPU executes, pending
-    /// interrupts fire when IME is on. CPU and PPU advance together one
-    /// scanline at a time, so writes between lines land on the next line.
-    /// DIV/TIMA tick per executed instruction (inside `run_cpu`), never per
-    /// chunk: Blargg's instr_timing calibrates against a timer overflow a
-    /// ~32-cycle window after a TIMA write, so an increment may not land
-    /// before the CPU cycles that caused it have run.
+    /// Consume `cycles`, one CPU step at a time: interrupt service, a halt
+    /// tick, or one instruction, with the timer ticked by exactly what the
+    /// step used and the PPU advanced by the same amount after it. The
+    /// per-step interleave keeps CPU and PPU phase-locked (chunking the
+    /// PPU ahead and then executing whole instructions let the CPU drift
+    /// ahead by up to an instruction per chunk — Mooneye di_timing-GS is
+    /// calibrated to a 4-cycle window at VBlank). DIV/TIMA tick per
+    /// executed instruction, never ahead of the CPU cycles that caused
+    /// them: Blargg's instr_timing calibrates against a timer overflow a
+    /// ~32-cycle window after a TIMA write. A line is rendered by
+    /// Ppu::step when its boundary is crossed, after that line's CPU
+    /// phase has run.
     pub fn step(&mut self, cycles: u32) {
+        self.ppu.sync_mode(&mut self.mmu);
         let mut left = cycles;
         while left > 0 {
-            self.ppu.sync_mode(&mut self.mmu);
-            let until_line = crate::ppu::CYCLES_PER_LINE - self.ppu.line_cycles();
-            let until_mode = self.ppu.cycles_until_mode_change(&self.mmu);
-            let chunk = until_line.min(until_mode).min(left).max(1);
-            self.ppu.step(&mut self.mmu, chunk);
-            self.run_cpu(chunk);
-            left -= chunk;
+            let t = self.run_one();
+            left = left.saturating_sub(t.max(1));
         }
     }
 
-    /// CPU for `cycles`: interrupt service (which also wakes a halted CPU),
-    /// then execution. EI's delay (Pan Docs, "EI"): IME turns on only after
-    /// the instruction that follows EI completes — so an interrupt pending
+    /// One CPU step: interrupt service (which also wakes a halted CPU),
+    /// a halt tick, or one instruction; returns the cycles consumed.
+    /// EI's delay (Pan Docs, "EI"): IME turns on only after the
+    /// instruction that follows EI completes — so an interrupt pending
     /// right after EI waits one instruction (the EI+HALT quirk falls out:
     /// HALT completes, IME turns on, the pending interrupt wakes it).
     /// A halted CPU wakes on any IF&IE request even with IME off (the halt
@@ -111,49 +126,68 @@ impl Gb {
     /// tools/trace against 02/03): the line is logged BEFORE the interrupt
     /// check, so an interrupted instruction still gets its line; an ISR's
     /// first instruction is never logged; nothing is logged while halted.
-    fn run_cpu(&mut self, mut left: u32) {
-        let mut skip_log = false; // an ISR's first instruction is not logged
-        while left > 0 {
-            let was_halted = self.cpu.halted;
-            if !was_halted && !skip_log {
-                self.log_instruction();
-            }
-            skip_log = false;
-            let req = self.mmu.io_get(0x0F) & self.mmu.ie_value() & 0x1F;
-            if req != 0 {
-                self.cpu.halted = false; // an interrupt request wakes HALT
-                if self.cpu.ime {
-                    self.service_interrupt(req);
-                    skip_log = true;
-                    self.mmu.tick(20); // service consumes 20 cycles
-                    left = left.saturating_sub(20);
-                    continue;
-                }
-                if was_halted {
-                    // Woke with IME off: consume the wake tick and re-loop so
-                    // the next instruction is logged before it runs (M7: the
-                    // reference logs it — tools/trace parity; without this
-                    // the post-HALT instruction executes unlogged and every
-                    // later line shifts).
-                    self.mmu.tick(4); // the timer keeps ticking while halted
-                    left = left.saturating_sub(4);
-                    continue;
-                }
-            }
-            if self.cpu.halted {
-                self.mmu.tick(4); // the timer keeps ticking while halted
-                left = left.saturating_sub(4);
-                continue;
-            }
-            let t = self.cpu.exec_one(&mut self.mmu);
-            self.mmu.tick(t); // DIV/TIMA advance exactly what this instruction used
-            self.send_serial();
-            if self.cpu.ei_pending {
-                self.cpu.ime = true;
-                self.cpu.ei_pending = false;
-            }
-            left = left.saturating_sub(t.max(1));
+    fn run_one(&mut self) -> u32 {
+        let was_halted = self.cpu.halted;
+        if !was_halted && !self.skip_log {
+            self.log_instruction();
         }
+        self.skip_log = false;
+        let req = self.mmu.io_get(0x0F) & self.mmu.ie_value() & 0x1F;
+        if req != 0 {
+            self.cpu.halted = false; // an interrupt request wakes HALT
+            if self.cpu.ime {
+                self.service_interrupt(req);
+                self.skip_log = true;
+                self.ppu.step(&mut self.mmu, 20); // service consumes 20 cycles
+                return 20;
+            }
+            if was_halted {
+                // Woke with IME off: consume the wake tick and re-loop so
+                // the next instruction is logged before it runs (M7: the
+                // reference logs it — tools/trace parity; without this
+                // the post-HALT instruction executes unlogged and every
+                // later line shifts).
+                self.mmu.tick(4);
+                self.ppu.step(&mut self.mmu, 4);
+                return 4;
+            }
+        }
+        if self.cpu.halted {
+            self.mmu.tick(4); // the timer keeps ticking while halted
+            self.ppu.step(&mut self.mmu, 4);
+            return 4;
+        }
+        let t = self.cpu.exec_one(&mut self.mmu);
+        // DIV/TIMA advance exactly what this instruction used.
+        // A deferred timer-register access lands on its M-cycle
+        // (last, or next-to-last for a read-modify-write's read):
+        // tick to it, complete it, then tick the remainder.
+        let mut elapsed: u32 = 0;
+        while let Some(p) = self.cpu.take_pending() {
+            let at = p.at.min(t);
+            if at > elapsed {
+                self.mmu.tick_partial(at - elapsed);
+                elapsed = at;
+            }
+            if let Some(next) = self.cpu.complete_pending(&mut self.mmu, p) {
+                self.cpu.queue_pending(next);
+            }
+        }
+        if elapsed < t {
+            self.mmu.tick_partial(t - elapsed);
+        }
+        self.send_serial();
+        // EI delay: IME turns on only after the instruction that
+        // follows EI completes (countdown 2 set by EI, one tick per
+        // executed instruction here).
+        if self.cpu.ei_delay > 0 {
+            self.cpu.ei_delay -= 1;
+            if self.cpu.ei_delay == 0 {
+                self.cpu.ime = true;
+            }
+        }
+        self.ppu.step(&mut self.mmu, t);
+        t
     }
 
     /// M7a: one Gameboy Doctor line for the about-to-execute instruction.
@@ -187,16 +221,44 @@ impl Gb {
     /// joypad → vectors $40/$48/$50/$58/$60. Pan Docs "Interrupt handling":
     /// "a regular call, exactly like what would be performed by a call
     /// <address>" — the PC is pushed (PC only; flags are NOT saved) and IF's
-    /// bit is cleared, IME off.
-    fn service_interrupt(&mut self, pending: u8) {
+    /// bit is cleared, IME off. Dispatch is not atomic (Mooneye
+    /// interrupts/ie_push): after the 2 wait M-cycles the PC's high byte is
+    /// pushed, then IE/IF are re-evaluated — if the high-byte write landed
+    /// on $FFFF (IE) and cancelled every request, dispatch aborts with PC
+    /// set to the old SP and no IF bit cleared; otherwise the (possibly
+    /// re-prioritised) highest request is dispatched and the low byte
+    /// follows. Total 5 M-cycles = 20 cycles.
+    fn service_interrupt(&mut self, _pending: u8) {
+        self.cpu.halted = false;
+        self.cpu.ime = false;
+        self.cpu.ei_delay = 0;
+        let old_sp = self.cpu.sp;
+        let pc = self.cpu.pc;
+        self.mmu.tick(8); // 2 wait M-cycles
+        self.cpu.sp = self.cpu.sp.wrapping_sub(1);
+        self.mmu.write(self.cpu.sp, (pc >> 8) as u8);
+        let pending = self.mmu.io_get(0x0F) & self.mmu.ie_value() & 0x1F;
+        if pending == 0 {
+            // Cancelled by the high-byte push: PC := old SP, no low push,
+            // no IF acknowledge (the $0000 `jp hl` trick in ie_push).
+            self.cpu.pc = old_sp;
+            self.mmu.tick(12);
+            return;
+        }
         let bit = (0..5u8)
             .find(|&i| pending & (1 << i) != 0)
             .expect("pending");
         self.mmu.ack_interrupt(1 << bit);
-        self.cpu.halted = false;
-        self.cpu.ime = false;
-        self.cpu.push16(&mut self.mmu, self.cpu.pc);
+        self.cpu.sp = self.cpu.sp.wrapping_sub(1);
+        self.mmu.write(self.cpu.sp, pc as u8);
         self.cpu.pc = 0x40 + bit as u16 * 8;
+        self.mmu.tick(12);
+    }
+
+    /// M7b-2a: diagnosis snapshot for `--dump-state`, combining the CPU
+    /// state with `Mmu::debug_state`.
+    pub fn debug_state(&self) -> crate::mmu::DebugState {
+        self.mmu.debug_state(&self.cpu)
     }
 
     /// The 160×144 framebuffer, shade indices 0–3.

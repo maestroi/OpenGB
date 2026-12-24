@@ -11,7 +11,7 @@ cp test-roms/reference-dmg.png "$EVID/m3.ref.png"
 
 # dmg-acid2's README states no frame count; the picture is static once drawn.
 # 600 frames (~10 s) is generous — tune here if M3 proves otherwise.
-cargo run -q -p gb-cli -- --headless --frames 600 --screenshot "$EVID/m3.png" roms/dmg-acid2.gb
+cargo run -q -p opengb -- --headless --frames 600 --screenshot "$EVID/m3.png" roms/dmg-acid2.gb
 
 python3 checks/png.py cmp "$EVID/m3.png" "$EVID/m3.ref.png"
 

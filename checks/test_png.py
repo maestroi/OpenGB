@@ -2,7 +2,7 @@
 """Tests for checks/png.py — the independent PNG reader used by the milestone checks.
 
 Run: python3 checks/test_png.py
-Ground truth: images built here with Pillow (independent of gb-cli) and exact
+Ground truth: images built here with Pillow (independent of opengb) and exact
 expected outputs; every assertion compares against those exact values.
 """
 import os
@@ -79,6 +79,67 @@ class PngHelper(unittest.TestCase):
         rc, out = run("cmp", a, b)
         self.assertEqual(rc, 1)
         self.assertIn("DIFF", out)
+
+    def test_down2_uniform_blocks_map_reference_palette_to_grey(self):
+        # 4x4: four uniform 2x2 blocks in the DMG palette of
+        # screenshots/title.png (320x288, 2x the native frame).
+        src = self.path("ref.png")
+        out = self.path("ref160.png")
+        pixels = []
+        for y in range(4):
+            for x in range(4):
+                block = [(8, 24, 32), (224, 248, 208), (136, 192, 112), (52, 104, 86)][
+                    (y // 2) * 2 + (x // 2)
+                ]
+                pixels.append(block)
+        write_png(src, pixels, (4, 4))
+        rc, stdout = run("down2", src, out)
+        self.assertEqual(rc, 0)
+        self.assertEqual(stdout.strip(), "down2: 4x4 -> 2x2")
+        self.assertEqual(
+            list(Image.open(out).convert("RGB").getdata()),
+            [(0, 0, 0), (255, 255, 255), (170, 170, 170), (85, 85, 85)],
+        )
+
+    def test_down2_nonuniform_block_fails_and_writes_nothing(self):
+        src = self.path("bad.png")
+        out = self.path("bad160.png")
+        write_png(src, [(0, 0, 0), (0, 0, 0), (0, 0, 0), (255, 255, 255)], (2, 2))
+        rc, _ = run("down2", src, out)
+        self.assertEqual(rc, 1)
+        self.assertFalse(os.path.exists(out))
+
+    def test_down2_odd_size_fails(self):
+        src = self.path("odd.png")
+        out = self.path("odd160.png")
+        write_png(src, [(0, 0, 0)] * 3, (3, 1))
+        rc, _ = run("down2", src, out)
+        self.assertEqual(rc, 1)
+        self.assertFalse(os.path.exists(out))
+
+    def test_grey_maps_reference_palette_to_shades(self):
+        # screenshot1.bmp (160x144) uses the DMG palette; the headless
+        # screenshot palette is 0/85/170/255 grayscale. grey maps each
+        # colour to the nearest shade, 1:1 (no downscaling).
+        src = self.path("tobu-ref.png")
+        out = self.path("tobu-grey.png")
+        write_png(src, [(8, 24, 32), (52, 104, 86), (136, 192, 112), (224, 248, 208)], (4, 1))
+        rc, stdout = run("grey", src, out)
+        self.assertEqual(rc, 0)
+        self.assertEqual(stdout.strip(), "grey: 4x1 -> 4x1")
+        self.assertEqual(
+            list(Image.open(out).convert("RGB").getdata()),
+            [(0, 0, 0), (85, 85, 85), (170, 170, 170), (255, 255, 255)],
+        )
+
+    def test_grey_leaves_grayscale_unchanged(self):
+        src = self.path("grey-in.png")
+        out = self.path("grey-out.png")
+        write_png(src, [(0, 0, 0), (85, 85, 85), (170, 170, 170), (255, 255, 255)], (4, 1))
+        rc, _ = run("grey", src, out)
+        self.assertEqual(rc, 0)
+        self.assertEqual(list(Image.open(out).convert("RGB").getdata()),
+                         [(0, 0, 0), (85, 85, 85), (170, 170, 170), (255, 255, 255)])
 
     def test_palette_mode_read_back(self):
         p = self.path("pal.png")

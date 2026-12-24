@@ -36,6 +36,10 @@ pub struct Cartridge {
     bytes: Vec<u8>,
     title: String,
     kind: CartKind,
+    /// Raw $0147 code: MBC5 names differ inside one CartKind (RAM /
+    /// battery / rumble suffixes), so the exact code is kept for
+    /// `type_name()`.
+    type_byte: u8,
     rom_bytes: u32,
     ram_bytes: u32,
     checksum_ok: bool,
@@ -45,8 +49,8 @@ fn kind_of(b: u8) -> Option<CartKind> {
     Some(match b {
         0x00 => CartKind::RomOnly,
         0x01..=0x03 => CartKind::Mbc1,
-        0x0F | 0x11 | 0x13 => CartKind::Mbc3,
-        0x19..=0x1B => CartKind::Mbc5,
+        0x0F..=0x13 => CartKind::Mbc3,
+        0x19..=0x1E => CartKind::Mbc5,
         _ => return None,
     })
 }
@@ -111,6 +115,7 @@ impl Cartridge {
             bytes: bytes.to_vec(),
             title: title_of(bytes),
             kind,
+            type_byte: bytes[TYPE],
             rom_bytes,
             ram_bytes,
             checksum_ok: header_checksum_ok(bytes),
@@ -131,9 +136,47 @@ impl Cartridge {
         self.kind
     }
 
+    /// Full cartridge-type name (Pan Docs "The Cartridge Header", $0147).
+    /// MBC1 codes $01/$02/$03 name `MBC1` / `MBC1+RAM` /
+    /// `MBC1+RAM+BATTERY`; MBC5 codes carry RAM / battery / rumble
+    /// suffixes; MBC3 codes $0F/$10/$13 name the battery/RAM variants
+    /// this project supports (acceptance-m3: $0F and $13 are
+    /// `MBC3+RAM+BATTERY`, $10 is `MBC3+RAM`); other kinds report the
+    /// bare kind name.
+    pub fn type_name(&self) -> &'static str {
+        match self.type_byte {
+            0x01 => "MBC1",
+            0x02 => "MBC1+RAM",
+            0x03 => "MBC1+RAM+BATTERY",
+            0x0F | 0x13 => "MBC3+RAM+BATTERY",
+            0x10 | 0x12 => "MBC3+RAM",
+            0x11 => "MBC3",
+            0x19 => "MBC5",
+            0x1A => "MBC5+RAM",
+            0x1B => "MBC5+RAM+BATTERY",
+            0x1C => "MBC5+RUMBLE",
+            0x1D => "MBC5+RUMBLE+RAM",
+            0x1E => "MBC5+RUMBLE+RAM+BATTERY",
+            _ => match self.kind {
+                CartKind::RomOnly => "ROM ONLY",
+                CartKind::Mbc1 => "MBC1",
+                CartKind::Mbc3 => "MBC3",
+                CartKind::Mbc5 => "MBC5",
+            },
+        }
+    }
+
     /// (ROM bytes, RAM bytes) from the size codes at $0148/$0149.
     pub fn sizes(&self) -> (u32, u32) {
         (self.rom_bytes, self.ram_bytes)
+    }
+
+    /// Battery-backed cartridge RAM: the $0147 codes whose names end in
+    /// `+BATTERY` (Pan Docs "The Cartridge Header"): $03 MBC1+RAM+BATTERY,
+    /// $0F/$13 MBC3 with battery, $1B/$1E MBC5 with battery. Only these
+    /// write a `.sav` on quit and load one on start (GOAL.md).
+    pub fn has_battery(&self) -> bool {
+        matches!(self.type_byte, 0x03 | 0x0F | 0x13 | 0x1B | 0x1E)
     }
 
     /// Header checksum at $014D over $0134–$014C matches.

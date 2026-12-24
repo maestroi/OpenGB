@@ -1,6 +1,7 @@
 name: CI
 on:
   push:
+    branches: [main]
   pull_request:
 
 jobs:
@@ -18,6 +19,14 @@ jobs:
             target
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-
+      # checks/png.py (used by cargo test and the Outcome 3 step below) is
+      # the independent PNG reader and needs Pillow; the runner does not
+      # guarantee it, so install it explicitly instead of relying on the
+      # runner image (without it png.py crashes with empty stdout and the
+      # repeated-run compare fails with `left: ""` vs `identical`).
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-pil
       # Blargg's test ROMs + reference-dmg.png: fetched (sha1-verified) from
       # their REFERENCES.md URLs into git-ignored test-roms/, so cargo test can
       # run the ground-truth tests and the GOAL "Done means" outcome runs below
@@ -35,16 +44,27 @@ jobs:
       # wrong output: the ROMs' own result strings and the independent
       # checks/png.py compare against the downloaded reference-dmg.png.
       - name: Outcome 1 — cpu_instrs passes all tests over serial
-        run: cargo run -q -p gb-cli -- --headless --serial test-roms/cpu_instrs/cpu_instrs.gb | tail -1 | grep -qx 'Passed all tests'
+        run: cargo run -q -p opengb -- --headless --serial test-roms/cpu_instrs/cpu_instrs.gb | tail -1 | grep -qx 'Passed all tests'
+      - name: Outcome 1 — MBC1/MBC5 Mooneye banking passes
+        run: ./checks/acceptance-m2.sh
       - name: Outcome 2 — instr_timing passes over serial
-        run: cargo run -q -p gb-cli -- --headless --serial test-roms/instr_timing/instr_timing.gb | tail -1 | grep -qx 'Passed'
+        run: cargo run -q -p opengb -- --headless --serial test-roms/instr_timing/instr_timing.gb | tail -1 | grep -qx 'Passed'
+      # Blargg's mem_timing.gb: downloaded in CI from its REFERENCES.md URL
+      # (acceptance-m4.sh fetches it when missing, then asserts its own
+      # serial summary) — the timing outcome CI previously never ran.
+      - name: Outcome 2 — mem_timing passes over serial
+        run: ./checks/acceptance-m4.sh
+      - name: Outcome 2 — Mooneye timer/DMA/interrupt acceptance passes
+        run: |
+          ./checks/fetch-mooneye.sh
+          ./checks/run-mooneye.sh $(find test-roms/mooneye -type f \( -name 'basic.gb' -o -name 'reg_read.gb' -o -name 'sources-GS.gb' -o -name 'ie_push.gb' -o -name 'if_ie_registers.gb' -o -name 'intr_timing.gb' -o -name 'ei_sequence.gb' -o -name 'ei_timing.gb' -o -name 'di_timing-GS.gb' -o -name 'halt_ime0_ei.gb' -o -name 'halt_ime1_timing.gb' -o -name 'rapid_di_ei.gb' -o -name 'div_timing.gb' -o -name 'boot_regs-dmgABC.gb' \) | sort)
       - name: Outcome 3 — dmg-acid2 screenshot is identical to reference-dmg.png
         run: |
-          cargo run -q -p gb-cli -- --headless --frames 600 --screenshot /tmp/ci-acid2.png roms/dmg-acid2.gb
+          cargo run -q -p opengb -- --headless --frames 600 --screenshot /tmp/ci-acid2.png roms/dmg-acid2.gb
           python3 checks/png.py cmp /tmp/ci-acid2.png test-roms/reference-dmg.png | grep -q '^identical'
       - name: Outcome 5 — --info on the three ROMs
         run: |
-          info() { cargo run -q -p gb-cli -- --info "$1"; }
+          info() { cargo run -q -p opengb -- --info "$1"; }
           info roms/dmg-acid2.gb | grep -q '^title: DMG-ACID2$'
           info roms/dmg-acid2.gb | grep -q '^type: ROM ONLY$'
           info test-roms/cpu_instrs/cpu_instrs.gb | grep -q '^title: CPU_INSTRS$'

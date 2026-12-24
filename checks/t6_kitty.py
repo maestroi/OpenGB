@@ -14,8 +14,11 @@ FRESH headless --screenshot references of the same game state, downscaled by
 s (independent PIL reader; the reference is never our own capture). The
 references are headless-verified static phases: the white boot phase (f40 —
 Libbet's copyright screen is uniform white, shade 0 is the lightest grey,
-until the ~f70-f105 fade-in), title phase A (f240; static f110-f360),
-instructions phase B (f700); a saved sample must equal one exactly.
+until the fade-in starting at f51 under the Pan Docs STAT mode timing
+(mode 0/2 interrupts fire mid-line; before that timing fix the phase
+looked static to f60+ because mode 0 was never observed), title phase A
+(f240; static f120-f360), instructions phase B (f700); a saved sample
+must equal one exactly.
 A blank/half-drawn sample, a picture that never appears (the T6 defect: the
 real-kitty window stayed black — 1683330 px shade 0, lead trace 06:54) or a
 mid-transition capture matches nothing and fails. Negative control:
@@ -135,6 +138,34 @@ def judge(region, s, refs):
                        refs[0][0]))
 
 
+def floor_judge(got, title, name):
+    """Judge the play screenshot as the tutorial floor, not a static phase.
+
+    Since the catch-up pacing landed, game time keeps real time in a kitty
+    window, so the play screenshot reaches the floor (seeded per boot:
+    `rand() ^ nmis` at Start — no headless replay is pixel-identical, the
+    same reason checks/m8.sh judges the floor structurally). The floor is
+    four shades tall across the whole frame; title phase A is two shades
+    on 14 rows and phase B two shades on 94. The picture must also differ
+    from the title screenshot — Start advanced the game."""
+    from PIL import Image as _Image
+    im = _Image.frombytes("RGB", (160, 144), got)
+    shades = set(im.getdata())
+    if len(shades) != 4:
+        raise CheckFail("%s: floor picture has %d shades, want the four DMG "
+                        "greys" % (name, len(shades)))
+    rows = sum(1 for y in range(144)
+               if min(p[0] for p in im.crop((0, y, 160, y + 1)).getdata())
+               < 255)
+    if rows < 120:
+        raise CheckFail("%s: floor picture covers %d non-white rows, want "
+                        ">= 120 (a title, not the floor)" % (name, rows))
+    if got == title:
+        raise CheckFail("%s: picture is identical to the title screenshot — "
+                        "Start did not advance the game" % name)
+    return rows
+
+
 def run(binp, rom, evid):
     bad = bool(os.environ.get("T6_KITTY_BAD"))
     title_png = evid / "t6_kitty.title.png"
@@ -148,10 +179,16 @@ def run(binp, rom, evid):
         "screen %s" % (evid / "t6_kitty.title.txt"),
         "watch 5s %s" % (evid / "t6_kitty.watch1.png"),
         "key Return",
+        # Start advances the game into a fade-in; watch only once the
+        # picture has settled (the same reason `sleep 6` precedes the
+        # play screen below). Without this the watch catches the
+        # fade-in's white frames and reports flicker on a correct build
+        # once the catch-up pacing keeps the game at real time.
+        "sleep 3",
         "watch 5s %s" % (evid / "t6_kitty.watch2.png"),
         # The play screen lands on the static title phase at every fps the
         # upload-bound kitty path reaches (7-16): ~20 s in -> f140-f320,
-        # inside the static f110-f360 (the f70-f105 fade-in is animated and
+        # inside the static f120-f360 (the f51-f120 fade-in is animated and
         # matches no reference; ~13.5 s would catch it at 7 fps).
         "sleep 6",
         "screen %s" % (evid / "t6_kitty.play.txt"),
@@ -177,25 +214,36 @@ def run(binp, rom, evid):
 
     flip = (lambda b: bytes({0: 255, 255: 0}.get(x, x) for x in b)) if bad else (lambda b: b)
     refs = []
-    for tag, probes, ref in (("white boot", (20, 60), 40),
+    for tag, probes, ref in (("white boot", (20, 50), 40),
                              ("title phase A", (120, 240, 360), 240),
                              ("phase B", (540, 900), 700)):
         refs.append((tag, flip(static_ref(binp, rom, tag, probes, ref))))
     say("references: %s (static, verified; flipped: %s)"
         % (", ".join(n for n, _ in refs), bad))
 
+    title_region = None
+    title_down = None
     for name, png in (("title", title_png), ("play", play_png)):
         if not png.is_file():
             raise CheckFail("%s screenshot missing — the scenario did not reach "
                             "it (in kitty, 'screen FILE' saves FILE.png)" % name)
         im = Image.open(png).convert("RGB")
         region, s = picture_region(im, name)
-        matched = judge(region, s, refs)
-        say("%s: window %dx%d px, s=%d, picture region equals the fresh "
-            "headless reference exactly (%s)" % (name, *im.size, s, matched))
-        region.save(evid / "t6_kitty.png")
-        refs_png = [f for f in refs if f[0] == matched][0][1]
-        Image.frombytes("RGB", (160, 144), refs_png).save(evid / "t6_kitty.ref.png")
+        if name == "title":
+            matched = judge(region, s, refs)
+            say("%s: window %dx%d px, s=%d, picture region equals the fresh "
+                "headless reference exactly (%s)" % (name, *im.size, s, matched))
+            region.save(evid / "t6_kitty.png")
+            refs_png = [f for f in refs if f[0] == matched][0][1]
+            Image.frombytes("RGB", (160, 144), refs_png).save(
+                evid / "t6_kitty.ref.png")
+            title_region, title_down = region, downscale(region, s)
+        else:
+            rows = floor_judge(downscale(region, s), title_down, name)
+            say("%s: window %dx%d px, s=%d, floor picture (four shades, %d "
+                "non-white rows, differs from the title)"
+                % (name, *im.size, s, rows))
+            region.save(evid / "t6_kitty.png")
 
 
 def main():
@@ -203,9 +251,9 @@ def main():
     if not Path(rom).is_file():
         print("t6-kitty: FAIL — ROM not found: %s" % rom)
         sys.exit(1)
-    subprocess.run(["cargo", "build", "-q", "--release", "-p", "gb-cli"],
+    subprocess.run(["cargo", "build", "-q", "--release", "-p", "opengb"],
                    cwd=ROOT, check=True)
-    binp = str(ROOT / "target" / "release" / "gb-cli")
+    binp = str(ROOT / "target" / "release" / "opengb")
     git_dir = subprocess.run(["git", "rev-parse", "--git-dir"], cwd=ROOT,
                              capture_output=True).stdout.decode().strip()
     evid = Path(git_dir if os.path.isabs(git_dir) else ROOT / git_dir) / "openloop-evidence"
@@ -219,9 +267,9 @@ def main():
         REPORT.append(msg)
         write_report()
         sys.exit(1)
-    say("t6-kitty: ok — the ticket's scenario in a real kitty window: title and "
-        "play screenshots equal fresh headless references exactly, watch guards "
-        "clean, q clean")
+    say("t6-kitty: ok — the ticket's scenario in a real kitty window: title "
+        "screenshot equals a fresh headless reference exactly, play screenshot "
+        "is the four-shade floor, watch guards clean, q clean")
     write_report()
     sys.exit(0)
 

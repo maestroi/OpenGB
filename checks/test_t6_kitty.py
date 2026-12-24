@@ -135,6 +135,37 @@ class JudgingTest(unittest.TestCase):
             with self.assertRaises(T.CheckFail):
                 T.judge(region, s, self.refs)  # matches neither ref A nor black
 
+    def test_floor_judge_passes_four_shade_tall_picture(self):
+        floor = Image.new("RGB", (160, 144))
+        px = floor.load()
+        for y in range(144):
+            for x in range(160):
+                px[x, y] = SHADES[(x // 16 + y // 16) % 4]
+        title = Image.new("RGB", (160, 144), (255, 255, 255))
+        T.floor_judge(T.downscale(T.upscale(floor, 8), 8),
+                      T.downscale(T.upscale(title, 8), 8), "play")
+
+    def test_floor_judge_rejects_title_like_picture(self):
+        # Title phase A: two shades, 14 non-white rows — not a floor.
+        title = Image.new("RGB", (160, 144), (255, 255, 255))
+        px = title.load()
+        for y in range(14):
+            px[10, y] = (0, 0, 0)
+        other = Image.new("RGB", (160, 144), (255, 255, 255))
+        with self.assertRaises(T.CheckFail):
+            T.floor_judge(T.downscale(T.upscale(title, 8), 8),
+                          T.downscale(T.upscale(other, 8), 8), "play")
+
+    def test_floor_judge_rejects_picture_unchanged_from_title(self):
+        floor = Image.new("RGB", (160, 144))
+        px = floor.load()
+        for y in range(144):
+            for x in range(160):
+                px[x, y] = SHADES[(x // 16 + y // 16) % 4]
+        got = T.downscale(T.upscale(floor, 8), 8)
+        with self.assertRaises(T.CheckFail):
+            T.floor_judge(got, got, "play")  # Start never advanced the game
+
     def test_compare_names_first_divergent_pixel(self):
         want = self.ref.tobytes()
         got = bytearray(want)

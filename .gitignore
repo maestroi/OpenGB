@@ -16,4 +16,6 @@ __pycache__/
 *.dmp
 core
 .DS_Store
+# Battery save files: written beside ROMs at runtime, never committed
+*.sav
 /target

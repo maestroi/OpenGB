@@ -18,7 +18,7 @@ GD=test-roms/gameboy-doctor/gameboy-doctor
 i=0
 for f in test-roms/cpu_instrs/individual/*.gb; do
     i=$((i + 1))
-    cargo run -q -p gb-cli -- --headless --log "$EVID/m7.log" "$f" >/dev/null
+    cargo run -q -p opengb -- --headless --log "$EVID/m7.log" "$f" >/dev/null
     if ! python3 "$GD" "$EVID/m7.log" cpu_instrs "$i" > "$EVID/m7.txt" 2>&1; then
         echo "m7: gameboy-doctor errored on test $i ($f):"; tail -5 "$EVID/m7.txt"; exit 1
     fi

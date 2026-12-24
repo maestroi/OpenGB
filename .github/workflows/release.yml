@@ -24,7 +24,7 @@ jobs:
           echo "TAG=$tag" >> "$GITHUB_ENV"
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Build the linux x86_64 release binary
-        run: cargo build --release -p gb-cli
+        run: cargo build --release -p opengb
       # This version's CHANGELOG.md section becomes the release notes.
       - name: Extract the CHANGELOG section for this version
         run: |
@@ -39,6 +39,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp target/release/gb-cli gb-cli-linux-x86_64
-          gh release create "$TAG" gb-cli-linux-x86_64 \
+          cp target/release/opengb opengb-linux-x86_64
+          gh release create "$TAG" opengb-linux-x86_64 \
             --title "$TAG" --notes-file release-notes.md

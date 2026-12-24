@@ -1,26 +1,29 @@
 # References
 
-- https://gbdev.io/pandocs/Specifications.html — clock 4.194304 MHz, 160×144, 59.73 Hz.
-- https://gbdev.io/pandocs/Power_Up_Sequence.html — CPU and hardware register values after the boot ROM (DMG).
-- https://gbdev.io/pandocs/Rendering.html — frame and line timing (cycles per line and frame).
-- https://gbdev.io/pandocs/Joypad_Input.html — the 8 buttons and register $FF00.
-- https://gbdev.io/pandocs/The_Cartridge_Header.html — title, cartridge type values at $0147, header checksum.
-- https://gbdev.io/pandocs/MBC1.html — MBC1 banking.
-- https://raw.githubusercontent.com/retrio/gb-test-roms/master/cpu_instrs/readme.txt — how cpu_instrs reports (screen + serial SB/SC).
-- https://raw.githubusercontent.com/retrio/gb-test-roms/master/cpu_instrs/cpu_instrs.gb — all 11 CPU tests in one ROM (MBC1, sha1 a979a7321b63b8e744d75d6aa7866b1e00d43da8).
-- https://github.com/retrio/gb-test-roms/tree/master/cpu_instrs/individual — the 11 individual CPU test ROMs (01-special.gb …).
-- https://raw.githubusercontent.com/retrio/gb-test-roms/master/instr_timing/readme.txt — instruction timing test; needs the timer.
-- https://raw.githubusercontent.com/retrio/gb-test-roms/master/instr_timing/instr_timing.gb — the timing test ROM.
-- https://raw.githubusercontent.com/robert/gameboy-doctor/master/README.md — log line format, LY=$90, initial registers, usage (MIT).
-- https://raw.githubusercontent.com/mattcurrie/dmg-acid2/master/README.md — what the PPU test needs and how to pass it.
-- https://raw.githubusercontent.com/mattcurrie/dmg-acid2/master/img/reference-dmg.png — the exact picture a passing emulator shows.
-- https://github.com/mattcurrie/dmg-acid2/releases/download/v1.0/dmg-acid2.gb — the test ROM (ROM ONLY, sha1 e04b6f1b754fca299bea97fc54d00763a6f6b3ef).
-- https://raw.githubusercontent.com/mattcurrie/dmg-acid2/master/LICENSE — MIT.
-- https://raw.githubusercontent.com/pinobatch/libbet/master/README.md — what Libbet is and its controls.
-- https://raw.githubusercontent.com/pinobatch/libbet/master/LICENSE — zlib.
-- https://github.com/pinobatch/libbet/releases — release notes (reset combo, tutorial floor, instructions screen).
-- https://github.com/pinobatch/libbet/releases/download/v0.08/libbet.gb — the game ROM (ROM ONLY, sha1 bc173e97e0f9509051de84b33b0ce9ee3184e04e).
-- https://user-images.githubusercontent.com/13617183/47114879-ff63f380-d22a-11e8-8129-665107cea2f3.gif — what Libbet looks like (from the v0.01 release; later versions add screens).
-- https://raw.githubusercontent.com/kovidgoyal/kitty/master/docs/graphics-protocol.rst — the kitty terminal graphics protocol spec (APC G image transfer, the `a=q`+DA1 support probe, chunking, placement) — T3.
-- https://iterm2.com/documentation-images.html — iTerm2 inline images protocol (OSC 1337 `File=`, Feature Reporting detection; notes iTerm2 also answers the kitty APC G protocol) — T3.
-- https://en.wikipedia.org/wiki/Sixel — sixel bitmap-graphics escape sequences (DCS `Pq`…ST, colour registers, RLE) — T3 fallback for sixel terminals.
+Everything from the last goal's REFERENCES.md still applies (Pan Docs pages, Blargg cpu_instrs / instr_timing, Gameboy Doctor, dmg-acid2, Libbet). New for this goal:
+
+- https://gbdev.io/pandocs/MBC5.html — MBC5 registers: 9-bit ROM bank, bank 0 selectable, RAM banks $00–$0F, RAM enable.
+- https://gbdev.io/pandocs/MBC3.html — MBC3 registers: 7-bit ROM bank, RAM bank / clock register select, latch (clock not emulated here).
+- https://gbdev.io/pandocs/The_Cartridge_Header.html — cartridge type names ($0147) incl. the BATTERY types; RAM size codes ($0149).
+- https://gbdev.io/pandocs/OAM_DMA_Transfer.html — $FF46, source/destination, 160 M-cycles, what the CPU can access meanwhile.
+- https://gbdev.io/pandocs/Timer_and_Divider_Registers.html — DIV, TIMA, TMA, TAC.
+- https://gbdev.io/pandocs/Timer_Obscure_Behaviour.html — DIV-write and TAC-change edge cases, TIMA reload delay (what Mooneye's timer tests check).
+- https://raw.githubusercontent.com/retrio/gb-test-roms/master/mem_timing/readme.txt — on which instruction cycle reads/writes happen; multi-ROM reports test by test, then a summary.
+- https://raw.githubusercontent.com/retrio/gb-test-roms/master/mem_timing/mem_timing.gb — the multi-ROM (reports over serial SB/SC, see source/common/build_rom.s).
+- https://github.com/retrio/gb-test-roms/tree/master/mem_timing/individual — 01-read_timing, 02-write_timing, 03-modify_timing.
+- https://raw.githubusercontent.com/Gekkio/mooneye-test-suite/main/README.markdown — pass/fail protocol (Fibonacci 3/5/8/13/21/34 in B–L and over serial; $42 on failure; `LD B, B`), model suffixes (-GS, dmgABC).
+- https://raw.githubusercontent.com/Gekkio/mooneye-test-suite/main/LICENSE — MIT.
+- https://gekkio.fi/files/mooneye-test-suite/mts-20260714-0944-31510e1/mts-20260714-0944-31510e1.zip — prebuilt test ROMs (sha1 768e70e097b0f34a0fbde12bb46bcf58365696fb); paths inside: `acceptance/…`, `emulator-only/mbc1/…`, `emulator-only/mbc5/…`.
+- https://raw.githubusercontent.com/SimonLarsen/tobutobugirl/master/README.md — what Tobu Tobu Girl is; code MIT, assets CC BY 4.0.
+- https://raw.githubusercontent.com/SimonLarsen/tobutobugirl/master/LICENSE — MIT (Tangram Games).
+- https://raw.githubusercontent.com/SimonLarsen/tobutobugirl/master/game.c — controls: Left/Right move, dash button + direction (KEY_DASH).
+- https://raw.githubusercontent.com/gbdev/database/master/entries/tobutobugirl/tobu.gb — the ROM (TOBU, MBC1+RAM+BATTERY, 256 KB, sha1 8a8f3c1f21f903ea5a7df8fc8b0a6aa5a602e150).
+- https://raw.githubusercontent.com/gbdev/database/master/entries/tobutobugirl/screenshot1.bmp — what Tobu Tobu Girl looks like.
+- https://tangramgames.itch.io/tobutobugirl — the game's own page (screens, how to play).
+- https://raw.githubusercontent.com/QuinnPainter/Renegade-Rush/main/README.md — what Renegade Rush is; credits for its third-party assets.
+- https://raw.githubusercontent.com/QuinnPainter/Renegade-Rush/main/LICENSE — MIT (code).
+- https://raw.githubusercontent.com/QuinnPainter/Renegade-Rush/main/screenshots/title.png — its title screen.
+- https://raw.githubusercontent.com/gbdev/database/master/entries/renegade-rush/RenegadeRush.gb — the ROM (RENEGADERUSH, MBC5+RAM+BATTERY, 64 KB, sha1 16a3534909c8c932896ebd12a6745d334a6b3278).
+- https://github.com/gbdev/database/tree/master/entries/renegade-rush — more in-game screenshots (1.png, nnLM3+.png, o6puoY.png, iS2_Dv.png).
+- https://hh.gbdev.io/game/renegade-rush — Homebrew Hub page (play online, description).
+- https://quinnp.itch.io/renegade-rush — the game's own page (controls).

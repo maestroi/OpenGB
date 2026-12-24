@@ -1,10 +1,18 @@
 #!/usr/bin/env python3
-"""png.py — independent PNG reader for the milestone checks (uses Pillow, never gb-cli's own code).
+"""png.py — independent PNG reader for the milestone checks (uses Pillow, never opengb's own code).
 
 Usage:
   png.py FILE              → "blank" if every pixel is one colour, else "notblank WxH K colors"
   png.py shades FILE       → one line per colour "#RRGGBB count" (most common first), then "shades: K"
   png.py cmp A B           → "identical" (exit 0) or "DIFF n pixels[...]" (exit 1); size mismatch = DIFF
+  png.py grey IN OUT       → rewrite IN 1:1 as "L", each colour mapped to
+                             the nearest grayscale shade 0/85/170/255 (the
+                             headless screenshot palette)
+  png.py down2 IN OUT      → halve IN by 2x (every 2x2 block must be one
+                             colour), mapping each colour to the nearest
+                             grayscale shade 0/85/170/255 (the headless
+                             screenshot palette), writing OUT as "L";
+                             non-uniform block or odd size exits 1, no output
 """
 import sys
 from collections import Counter
@@ -52,6 +60,45 @@ def _cmd_cmp(a, b):
     return 0
 
 
+def _nearest_shade(r, g, b):
+    return min(
+        (0, 85, 170, 255),
+        key=lambda v: (r - v) ** 2 + (g - v) ** 2 + (b - v) ** 2,
+    )
+
+
+def _cmd_grey(src, dst):
+    im = Image.open(src).convert("RGB")
+    out = Image.new("L", im.size)
+    out.putdata([_nearest_shade(*c) for c in im.getdata()])
+    out.save(dst)
+    print("grey: %dx%d -> %dx%d" % (im.size[0], im.size[1], out.size[0], out.size[1]))
+    return 0
+
+
+def _cmd_down2(src, dst):
+    im = Image.open(src).convert("RGB")
+    if im.size[0] % 2 or im.size[1] % 2:
+        print("down2: odd size %dx%d" % im.size, file=sys.stderr)
+        return 1
+    px = im.load()
+    out = Image.new("L", (im.size[0] // 2, im.size[1] // 2))
+    opx = out.load()
+    for oy in range(im.size[1] // 2):
+        for ox in range(im.size[0] // 2):
+            block = [px[2 * ox + dx, 2 * oy + dy] for dx in (0, 1) for dy in (0, 1)]
+            if len(set(block)) != 1:
+                print(
+                    "down2: non-uniform 2x2 block at %d,%d" % (2 * ox, 2 * oy),
+                    file=sys.stderr,
+                )
+                return 1
+            opx[ox, oy] = _nearest_shade(*block[0])
+    out.save(dst)
+    print("down2: %dx%d -> %dx%d" % (im.size[0], im.size[1], out.size[0], out.size[1]))
+    return 0
+
+
 def main(argv):
     if len(argv) == 1:
         return _cmd_summary(argv[0])
@@ -59,6 +106,10 @@ def main(argv):
         return _cmd_shades(argv[1])
     if len(argv) == 3 and argv[0] == "cmp":
         return _cmd_cmp(argv[1], argv[2])
+    if len(argv) == 3 and argv[0] == "grey":
+        return _cmd_grey(argv[1], argv[2])
+    if len(argv) == 3 and argv[0] == "down2":
+        return _cmd_down2(argv[1], argv[2])
     print(__doc__.strip().splitlines()[1], file=sys.stderr)
     return 2
 

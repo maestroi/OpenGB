@@ -137,6 +137,32 @@ NOTES.md [t3] for history.
   samples match nothing → fail; T6_KITTY_BAD=1 flips the refs → red. Green
   rc0 on the fixed tree; unit lock checks/test_t6_kitty.py.
 
+- **verified** (our build, 2026-12-23): the `checks/t6_kitty.py` harness was
+  timing-broken by catch-up pacing (game time now keeps real time in a kitty
+  window): `key Return` at ~8s lands on the responsive title, so watch2 caught
+  the fade-in (3-6 of 54-58 samples blank) and the play screenshot reaches the
+  seeded floor, which no headless replay matches pixel-exact (headless Start
+  presses 450-660 all DIFF ~3.4k px from the terminal play picture; floor is
+  seeded `rand() ^ nmis` at Start). Harness only: `sleep 3` after Return, play
+  screenshot judged structurally (four shades, >= 120 non-white rows, differs
+  from the title) while the title screenshot stays exact vs a static headless
+  reference. Green in a real kitty window; `T6_KITTY_BAD=1` red. Related:
+  [[Acceptance Checks]].
+
+## kitty_graphics frame count (done-gate regression, verified our build)
+- **verified** (our build): `opengb/tests/kitty_graphics.rs` assumed one complete
+  APC G image = one game frame, so it compared the newest image against headless
+  `--frames <image count>`. Catch-up pacing (commit 0919a2d, GOAL.md M6: step per
+  elapsed interval, draw latest only) breaks that whenever a slow draw steps more
+  than once — the judged image is then a later game frame. Red reproduced under
+  CPU load with the gate's exact signature (`frames=150`, diff 32448 px, first
+  divergent row 8 col 160 terminal #000000 vs headless #FFFFFF); green when fast.
+  Fix (test only, no product change, no weakening — still pixel-exact vs an
+  independent headless `--screenshot`): scan `Gb` in-process for the step count
+  that reproduces the judged image, bounded by wall-clock elapsed since spawn
+  and ≥ image count, then prove that count headless — the same pattern
+  `t6_kitty.rs` already used. Under load: `frames=449` (150 images), diff 0 px.
+
 ## Open / theory
 - theory: real iTerm2 stacks inline images (home keeps the anchor, images
   persist); no macOS box here to test — the check judges the data, not iTerm2.

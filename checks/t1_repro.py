@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """t1_repro.py — the T1 reproduction as a runnable check (exit 0 = pass).
 
-Drives the real gb-cli on a raw 160x80 pty the way the reporter did — one key
+Drives the real opengb on a raw 160x80 pty the way the reporter did — one key
 at a time with pauses: wait the status line, watch the copyright screen settle
 — parses the raw VT stream in true VT order (SGR before glyph, CUP tracked via
 \\x1b[H homes), rebuilds the 160x144 shade image, and compares it against a
@@ -164,8 +164,8 @@ def main():
     rom = os.environ.get("T1_ROM", str(ROOT / "roms" / "libbet.gb"))
     if not Path(rom).is_file():
         fail("ROM not found: %s" % rom)
-    subprocess.run(["cargo", "build", "-q", "-p", "gb-cli"], cwd=ROOT, check=True)
-    binp = str(ROOT / "target" / "debug" / "gb-cli")
+    subprocess.run(["cargo", "build", "-q", "-p", "opengb"], cwd=ROOT, check=True)
+    binp = str(ROOT / "target" / "debug" / "opengb")
 
     git_dir = (
         subprocess.run(
