@@ -97,6 +97,20 @@ pub struct Mmu {
     vdma_report: u8,
     /// Cycles left of the STOP pause (2050 M-cycles, DIV frozen).
     stop_pause: u32,
+    /// Minimal APU state for the NR52 channel-status bits and the length
+    /// counters (Pan Docs "Audio Registers"/"Audio details"): no synthesis.
+    /// The length clock runs at 256 Hz = one tick per 16384 CPU cycles,
+    /// doubled in double speed (the APU runs on real time like the PPU).
+    /// A NRx1/NRx4 bit-7 trigger with the DAC on (NRx2 & $F8 != 0; CH3:
+    /// NR32 volume != 0) sets the active bit; the length counter
+    /// (64 - NRx1 bits 5-0, counting only while NRx4 bit 6 is set) then
+    /// expires and clears it. NR52 bit 7 = power: writing 0 clears the
+    /// active bits and stops triggers.
+    apu_power: bool,
+    ch_active: [bool; 4],
+    ch_len: [u16; 4],
+    len_en: [bool; 4],
+    apu_cyc: u32,
     /// Debug-only (OGB_TRC): log CGB register writes. Never in state.
     pub trace: bool,
 }
@@ -205,6 +219,11 @@ impl Mmu {
             vdma_hdma: false,
             vdma_report: 0xFF,
             stop_pause: 0,
+            apu_power: true,
+            ch_active: [false; 4],
+            ch_len: [0; 4],
+            len_en: [false; 4],
+            apu_cyc: 0,
             trace: false,
         }
     }
@@ -672,6 +691,17 @@ impl Mmu {
         }
         match addr {
             0xFF4D => self.spd,
+            0xFF26 => {
+                // NR52: bit 7 power, bits 6-4 read 1, bits 3-0 = the
+                // CH1-CH4 active bits (Pan Docs "Audio Registers").
+                let mut v = 0x70 | (u8::from(self.apu_power) << 7);
+                for (ch, active) in self.ch_active.iter().enumerate() {
+                    if *active {
+                        v |= 1 << ch;
+                    }
+                }
+                v
+            }
             0xFF4F => 0xFE | self.vram_bank, // bank in bit 0, all other bits 1
             0xFF55 => {
                 if self.vdma_active {
@@ -794,6 +824,58 @@ impl Mmu {
                         self.timer_prev = now;
                         if was && !now {
                             self.inc_tima();
+                        }
+                    }
+                    // Minimal APU (M4b): NR52 power + the CH1/CH2 length
+                    // machinery interrupt_time's get_cpu_speed/sync_apu read.
+                    // NRx1 bit 7 triggers (length reload from the same byte's
+                    // bits 5-0), NRx4 bit 6 gates the length clock and bit 7
+                    // re-triggers, NRx2/DAC off clears the active bit.
+                    0x11 | 0x16 | 0x20 => {
+                        self.io[o] = v;
+                        if v & 0x80 != 0 {
+                            let ch = (o - 0x11) / 5;
+                            let dac = self.io[o + 1] & 0xF8 != 0;
+                            self.apu_trigger(ch, v, dac);
+                        }
+                    }
+                    0x14 | 0x19 | 0x23 => {
+                        self.io[o] = v;
+                        let ch = (o - 0x14) / 5;
+                        self.len_en[ch] = v & 0x40 != 0;
+                        if v & 0x80 != 0 {
+                            let dac = self.io[o - 2] & 0xF8 != 0;
+                            self.apu_trigger(ch, self.io[o - 3], dac);
+                        }
+                    }
+                    0x12 | 0x17 | 0x21 => {
+                        self.io[o] = v;
+                        if v & 0xF8 == 0 {
+                            self.ch_active[(o - 0x12) / 5] = false;
+                        }
+                    }
+                    // CH3 (NR3x): length data in NR31, DAC in NR32's volume,
+                    // trigger/length-enable in NR34.
+                    0x1B => self.io[o] = v,
+                    0x1C => {
+                        self.io[o] = v;
+                        if v & 0x70 == 0 {
+                            self.ch_active[2] = false;
+                        }
+                    }
+                    0x1E => {
+                        self.io[o] = v;
+                        self.len_en[2] = v & 0x40 != 0;
+                        if v & 0x80 != 0 {
+                            let dac = self.io[0x1C] & 0x70 != 0;
+                            self.apu_trigger(2, self.io[0x1B], dac);
+                        }
+                    }
+                    0x26 => {
+                        self.io[o] = v;
+                        self.apu_power = v & 0x80 != 0;
+                        if !self.apu_power {
+                            self.ch_active = [false; 4];
                         }
                     }
                     0x46 => {
@@ -1027,6 +1109,28 @@ impl Mmu {
         self.io[0x07] & 0x04 != 0 && self.sys & (1 << TIMER_BITS[(self.io[0x07] & 3) as usize]) != 0
     }
 
+    /// A channel trigger (NRx1/NR34/NRx4 bit 7): reload the length counter
+    /// (64 - bits 5-0) and set the NR52 active bit when the DAC is on and
+    /// the APU is powered (Pan Docs "Audio Registers").
+    fn apu_trigger(&mut self, ch: usize, len_data: u8, dac_on: bool) {
+        self.ch_len[ch] = 64 - u16::from(len_data & 0x3F);
+        self.ch_active[ch] = dac_on && self.apu_power;
+    }
+
+    /// One length clock (256 Hz = per 16384 CPU cycles, doubled in double
+    /// speed): every length-enabled active channel decrements; reaching 0
+    /// clears its NR52 active bit.
+    fn apu_length_clock(&mut self) {
+        for ch in 0..4 {
+            if self.len_en[ch] && self.ch_active[ch] && self.ch_len[ch] > 0 {
+                self.ch_len[ch] -= 1;
+                if self.ch_len[ch] == 0 {
+                    self.ch_active[ch] = false;
+                }
+            }
+        }
+    }
+
     /// TIMA increments. On overflow TIMA becomes $00 and the TMA copy +
     /// IF request are deferred by `reload_in` cycles (4: TIMA reads
     /// $00 for one M-cycle, Pan Docs), per Pan Docs.
@@ -1089,6 +1193,14 @@ impl Mmu {
                 self.inc_tima();
             }
             self.timer_prev = now;
+            // The APU runs on real time: in double speed the CPU (and so
+            // this counter) runs twice as fast, halving the length clock.
+            self.apu_cyc += 1;
+            let period = 16384u32 << u32::from(self.double_speed);
+            if self.apu_cyc >= period {
+                self.apu_cyc -= period;
+                self.apu_length_clock();
+            }
             if self.dma_active {
                 self.dma_phase += 1;
                 if self.dma_phase >= 4 {
