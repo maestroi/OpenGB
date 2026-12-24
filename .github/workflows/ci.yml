@@ -47,6 +47,10 @@ jobs:
       # the script fetches RenegadeRush.gb itself, sha1-verified).
       - name: Outcome 1 (goal 3 M1) — save-state split==whole on tobu/libbet/RenegadeRush
         run: ./checks/g3-m1.sh
+      # Goal 3 M3: bad states are refused — one line each, rc 1, never a
+      # panic (the in-game leg needs a terminal; CI runs the headless legs).
+      - name: Outcome 3 (goal 3 M3) — bad states refused (headless legs)
+        run: ./checks/g3-m3.sh headless
       - name: Outcome 1 — cpu_instrs passes all tests over serial
         run: cargo run -q -p opengb -- --headless --serial test-roms/cpu_instrs/cpu_instrs.gb | tail -1 | grep -qx 'Passed all tests'
       - name: Outcome 1 — MBC1/MBC5 Mooneye banking passes

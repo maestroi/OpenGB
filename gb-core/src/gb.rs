@@ -280,11 +280,26 @@ impl Gb {
     }
 
     /// Restore the machine from a `--save-state` payload. Any mismatch
-    /// (another game, cut-off file, unknown tag) is one `Err` line, never
-    /// a panic and never a half-loaded game (M3): the CPU is restored
-    /// first, so a failure leaves this `Gb` inconsistent and the caller
-    /// must not run it.
+    /// (another game, cut-off payload, unknown tag) is one `Err` line,
+    /// never a panic and never a half-loaded game (M3): the pre-load
+    /// moment is kept as this module's own encoding and re-applied on
+    /// failure, so a refused load leaves the machine exactly as it was.
     pub fn load_state(&mut self, bytes: &[u8]) -> Result<(), String> {
+        let backup = self.save_state();
+        match self.apply_state(bytes) {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                // The backup came from `save_state` on this same machine,
+                // so re-applying it cannot fail; a refused load restores.
+                let _ = self.apply_state(&backup);
+                Err(e)
+            }
+        }
+    }
+
+    /// The raw payload decode — may leave this `Gb` inconsistent on error;
+    /// only `load_state` calls it, around the backup/restore.
+    fn apply_state(&mut self, bytes: &[u8]) -> Result<(), String> {
         let mut r = crate::state::Reader::new(bytes);
         self.cpu.read_state(&mut r)?;
         self.mmu.read_state(&mut r)?;

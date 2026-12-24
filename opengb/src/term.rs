@@ -434,7 +434,7 @@ impl Drop for Restore {
 /// `.sav` on quit — on every exit path, including a draw error.
 fn play_loop(
     run: &Run<'_>,
-    draw: impl FnMut(&[u8], bool, Option<&'static str>) -> io::Result<bool>,
+    draw: impl FnMut(&[u8], bool, Option<&str>) -> io::Result<bool>,
 ) -> io::Result<()> {
     let mut gb = Gb::new(run.cart);
     if let Some(initial) = run.save.as_ref().and_then(|s| s.initial.as_ref()) {
@@ -461,7 +461,7 @@ const NOTICE: Duration = Duration::from_secs(2);
 
 fn play_loop_inner(
     gb: &mut Gb,
-    mut draw: impl FnMut(&[u8], bool, Option<&'static str>) -> io::Result<bool>,
+    mut draw: impl FnMut(&[u8], bool, Option<&str>) -> io::Result<bool>,
     state_file: Option<&Path>,
 ) -> io::Result<()> {
     let frame_dur = Duration::from_secs_f64(CYCLES_PER_FRAME as f64 / 4_194_304.0);
@@ -475,8 +475,9 @@ fn play_loop_inner(
     // expiry also waits for MIN_HOLD_FRAMES samples (hold_expired).
     let mut seen = [0u32; 8];
     let mut paused = false;
-    // The live save-state notice (goal 3 M2) and when it was raised.
-    let mut notice: Option<(&'static str, Instant)> = None;
+    // The live save-state notice (goal 3 M2; M3 made it a dynamic String
+    // so a refused state can say what is wrong) and when it was raised.
+    let mut notice: Option<(String, Instant)> = None;
     loop {
         while event::poll(Duration::ZERO)? {
             if let Event::Key(k) = event::read()? {
@@ -494,22 +495,32 @@ fn play_loop_inner(
                     }
                     // Goal 3 M2: F5 saves this moment to `<ROM>.state`
                     // beside the ROM, F9 goes back to it (GOAL "How a
-                    // person uses it"). A refused or unwritable state is
-                    // M3's UX; the game simply goes on.
+                    // person uses it"). M3: a refused or unreadable state
+                    // says what is wrong (`STATE REFUSED: …`) and the
+                    // game simply goes on — `load_state` restored the
+                    // machine, so nothing is half-loaded (GOAL outcome 3).
                     KeyCode::F(5) if k.kind == KeyEventKind::Press => {
                         if let Some(path) = state_file {
                             if statefile::write(path, &gb.save_state()).is_ok() {
-                                notice = Some(("STATE SAVED", Instant::now()));
+                                notice = Some(("STATE SAVED".into(), Instant::now()));
                             }
                         }
                     }
                     KeyCode::F(9) if k.kind == KeyEventKind::Press => {
                         if let Some(path) = state_file {
                             if !path.exists() {
-                                notice = Some(("NO STATE", Instant::now()));
-                            } else if let Ok(payload) = statefile::read(path) {
-                                if gb.load_state(&payload).is_ok() {
-                                    notice = Some(("STATE LOADED", Instant::now()));
+                                notice = Some(("NO STATE".into(), Instant::now()));
+                            } else {
+                                let outcome = statefile::read(path)
+                                    .and_then(|p| gb.load_state(&p).map_err(|e| e.to_string()));
+                                match outcome {
+                                    Ok(()) => {
+                                        notice = Some(("STATE LOADED".into(), Instant::now()))
+                                    }
+                                    Err(e) => {
+                                        notice =
+                                            Some((format!("STATE REFUSED: {e}"), Instant::now()))
+                                    }
                                 }
                             }
                         }
@@ -678,11 +689,11 @@ fn play_iterm(run: &Run<'_>, out: &mut Stdout) -> io::Result<()> {
 }
 
 /// The notice still on screen (raised less than `NOTICE` ago), if any.
-fn notice_text(notice: &Option<(&'static str, Instant)>) -> Option<&'static str> {
+fn notice_text(notice: &Option<(String, Instant)>) -> Option<&str> {
     notice
         .as_ref()
         .filter(|(_, raised)| raised.elapsed() < NOTICE)
-        .map(|&(text, _)| text)
+        .map(|(text, _)| text.as_str())
 }
 
 /// Press or release one button (bit = BTN_*), remembering when it was held.

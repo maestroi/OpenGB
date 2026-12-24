@@ -76,12 +76,15 @@ crates, `gb-core` does no I/O):
   + fresh) and `save()` writes the raw `Gb::cart_ram()` image byte
   for byte. `main.rs`: flags (--info/--headless/--serial/--log/--frames/--screenshot/--input/--dump-state/--save-state/--load-state/--help/--version),
   run loop, PNG write, battery load at start and save at end of
-  `--headless`; the state file is `OGBS` magic + format version +
-  `Gb::save_state` payload, written atomically (temp + rename), and
-  `--load-state` restores headless and terminal alike.
-  `statefile.rs`: that OGBS file I/O — magic, version check, atomic
-  write and `state_path()` (`<ROM name>.state` beside the ROM) — as its
-  own module shared by `main.rs` (`--save-state`/`--load-state`) and
+  `--headless`; the state file is `OGBS` magic + format version (2) +
+  u32 payload length + u32 FNV-1a checksum + `Gb::save_state` payload,
+  written atomically (temp + rename), and `--load-state` restores
+  headless and terminal alike. `statefile.rs`: that OGBS file I/O —
+  magic, version, length and checksum validation (M3: each bad input —
+  another game, cut off, changed bytes, foreign version — is one line
+  saying what is wrong), atomic write and `state_path()`
+  (`<ROM name>.state` beside the ROM) — as its own module shared by
+  `main.rs` (`--save-state`/`--load-state`) and
   `term.rs`'s live F5/F9 (goal 3 M2), because both the CLI and the
   terminal key loop must read and write the same format.
   `term.rs`: integer-scale layout (the picture draws at
@@ -141,7 +144,7 @@ impl Gb {
     pub fn take_serial(&mut self) -> Vec<u8>;
     pub fn debug_state(&self) -> crate::mmu::DebugState;  // pc/halted/ime, LCDC/LY/STAT, VRAM/OAM non-zero counts, rom_bank/rom_bank_hi/mode1; render() is key=value lines
     pub fn save_state(&self) -> Vec<u8>;  // goal 3: the whole machine moment as payload bytes
-    pub fn load_state(&mut self, bytes: &[u8]) -> Result<(), String>;  // one-line Err on another game / cut-off / unknown tag
+    pub fn load_state(&mut self, bytes: &[u8]) -> Result<(), String>;  // one-line Err on another game / cut-off / unknown tag; a refused load re-applies the pre-load moment (never half-loaded, M3)
     pub fn frame_buffer(&self) -> &[u8];  // 160*144, values 0–3
 }
 ```
